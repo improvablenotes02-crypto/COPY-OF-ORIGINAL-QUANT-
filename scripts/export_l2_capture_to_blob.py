@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import traceback
 from pathlib import Path
 
 from vercel.blob import sync as blob
@@ -14,6 +15,16 @@ ROOTS = {
     "ETHUSD": Path("/data/delta_india_ethusd_24h"),
 }
 DESTINATION_PREFIX = "delta-india/2026-11-30"
+
+
+def upload_bytes(pathname: str, body: bytes) -> None:
+    blob.put_blob(
+        pathname,
+        body,
+        access="private",
+        content_length=len(body),
+        allow_overwrite=True,
+    )
 
 
 def sha256_file(path: Path) -> str:
@@ -74,22 +85,51 @@ def export_file(symbol: str, path: Path) -> None:
 def main() -> None:
     if not os.environ.get("BLOB_READ_WRITE_TOKEN"):
         raise RuntimeError("BLOB_READ_WRITE_TOKEN is not set")
-    exported = 0
-    for symbol, root in ROOTS.items():
-        # Each Railway worker has its own symbol-specific volume; skip the other symbol.
-        if not root.exists():
-            continue
+    present = [(symbol, root) for symbol, root in ROOTS.items() if root.exists()]
+    data_entries = []
+    data_root = Path("/data")
+    if data_root.exists() and data_root.is_dir():
+        for item in sorted(data_root.iterdir()):
+            try:
+                st = item.lstat()
+                data_entries.append({
+                    "name": item.name,
+                    "is_dir": item.is_dir(),
+                    "is_symlink": item.is_symlink(),
+                    "size": st.st_size,
+                })
+            except OSError as exc:
+                data_entries.append({"name": item.name, "error": str(exc)})
+    if len(present) != 1:
+        report = {"present_roots": [symbol for symbol, _ in present], "data_entries": data_entries}
+        upload_bytes("delta-india/diagnostics/unknown-worker.json", json.dumps(report, sort_keys=True).encode())
+        raise RuntimeError(f"Expected exactly one symbol directory on this worker; found {len(present)}")
+    symbol, root = present[0]
+    report_path = f"delta-india/diagnostics/{symbol}.json"
+    report = {"symbol": symbol, "root": str(root), "data_entries": data_entries}
+    try:
         if root.is_symlink() or not root.is_dir():
             raise RuntimeError(f"Refusing unexpected capture directory: {root}")
+        report["root_entries"] = [
+            {"name": p.name, "is_file": p.is_file(), "is_symlink": p.is_symlink(),
+             "size": p.stat().st_size if p.is_file() and not p.is_symlink() else None}
+            for p in sorted(root.iterdir())
+        ]
         raw = one_match(root, "raw_l2_capture_*.jsonl")
         summary = one_match(root, "l2_quality_summary_*.json")
         with summary.open("r", encoding="utf-8") as source:
             json.load(source)
+        upload_bytes(report_path, json.dumps(report, sort_keys=True).encode())
         export_file(symbol, raw)
         export_file(symbol, summary)
-        exported += 1
-    if exported != 1:
-        raise RuntimeError(f"Expected exactly one symbol directory on this worker; exported {exported}")
+        report["export_status"] = "complete"
+        upload_bytes(report_path, json.dumps(report, sort_keys=True).encode())
+    except Exception as exc:
+        report["export_status"] = "error"
+        report["error"] = repr(exc)
+        report["traceback"] = traceback.format_exc()
+        upload_bytes(report_path, json.dumps(report, sort_keys=True).encode())
+        raise
 
 
 if __name__ == "__main__":
