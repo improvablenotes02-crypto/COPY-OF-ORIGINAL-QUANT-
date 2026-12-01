@@ -49,6 +49,7 @@ def export_file(symbol: str, path: Path) -> None:
             source,
             access="private",
             content_length=before.st_size,
+            allow_overwrite=True,
         )
         after = os.fstat(source.fileno())
     current = path.stat()
@@ -73,14 +74,22 @@ def export_file(symbol: str, path: Path) -> None:
 def main() -> None:
     if not os.environ.get("BLOB_READ_WRITE_TOKEN"):
         raise RuntimeError("BLOB_READ_WRITE_TOKEN is not set")
+    exported = 0
     for symbol, root in ROOTS.items():
+        # Each Railway worker has its own symbol-specific volume; skip the other symbol.
+        if not root.exists():
+            continue
+        if root.is_symlink() or not root.is_dir():
+            raise RuntimeError(f"Refusing unexpected capture directory: {root}")
         raw = one_match(root, "raw_l2_capture_*.jsonl")
         summary = one_match(root, "l2_quality_summary_*.json")
-        # Parse the summary before export so malformed metadata is not silently copied.
         with summary.open("r", encoding="utf-8") as source:
             json.load(source)
         export_file(symbol, raw)
         export_file(symbol, summary)
+        exported += 1
+    if exported != 1:
+        raise RuntimeError(f"Expected exactly one symbol directory on this worker; exported {exported}")
 
 
 if __name__ == "__main__":
