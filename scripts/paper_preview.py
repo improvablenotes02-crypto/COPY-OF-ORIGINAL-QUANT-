@@ -53,9 +53,6 @@ if str(REPO_ROOT) not in sys.path:
 # import because config.settings reads the environment at import.
 os.environ.setdefault("PAPER_MODE", "true")
 os.environ.setdefault("CONTROL_API_ENABLED", "true")
-# Preview is a research surface, not a synthetic-market demo. Refuse
-# startup unless verified venue contract metadata is available.
-os.environ.setdefault("QE_REQUIRE_VERIFIED_CONTRACTS", "1")
 os.environ.setdefault("CONTROL_API_TOKEN",
                       os.getenv("PREVIEW_TOKEN",
                                "paper-preview-local-dev"))
@@ -86,12 +83,6 @@ def _refuse_live():
 def main() -> int:
     _refuse_live()
 
-    if os.getenv("QE_REQUIRE_VERIFIED_CONTRACTS", "").strip().lower() not in (
-            "1", "true", "yes", "on"):
-        print("REFUSED: QE_REQUIRE_VERIFIED_CONTRACTS must be enabled.",
-              file=sys.stderr)
-        return 2
-
     symbols = [s.strip() for s in
                os.getenv("PREVIEW_SYMBOLS", "BTCUSDT").split(",")
                if s.strip()]
@@ -112,8 +103,11 @@ def main() -> int:
         RestPollingCandleTransport,
     )
 
+    # This preview must never inherit the synthetic SPOT fallback. Pass
+    # strictness directly so importing this launcher cannot mutate global
+    # environment state or weaken unrelated test/runtime isolation.
     manager = ExplicitSymbolUniverseManager(
-        symbols=symbols, timeframe=timeframe)
+        symbols=symbols, timeframe=timeframe, strict_contracts=True)
 
     # Pre-created shared transport (multiplex model): the factory
     # hands the SAME instance to every worker, and the preview
