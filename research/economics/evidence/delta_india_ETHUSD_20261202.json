@@ -1,0 +1,20 @@
+{
+  "captured_at": "2026-12-02T16:20:18.761273Z",
+  "evidence_sha256": "f61d5869a2acc8fd1a1a872f797a48ecc220f00d1a1d6a624ce3624a27d2712e",
+  "executable_spec_status": "BLOCKED_INCOMPLETE_CONTRACT_RULES",
+  "product": {
+    "contract_type": "perpetual_futures", "contract_unit_currency": "ETH",
+    "contract_value_observed": "0.01", "id": 3136, "is_quanto": false,
+    "maker_commission_rate": "0.0002", "maximum_order_size": null, "minimum_order_size": null,
+    "quantity_step": null, "quoting_asset": {"id": 14, "precision": 8, "symbol": "USD"},
+    "settlement_time": null, "settling_asset": {"id": 14, "precision": 8, "symbol": "USD"},
+    "state": "live", "symbol": "ETHUSD", "taker_commission_rate": "0.0005",
+    "tick_size": "0.05", "trading_status": "operational",
+    "underlying_asset": {"id": 12, "precision": 18, "symbol": "ETH"},
+    "verified_contract_kind": null, "verified_contract_multiplier": null
+  },
+  "product_id": 3136, "provenance_status": "REAL", "region": "INDIA",
+  "schema_version": "1", "source_endpoint": "/v2/products/ETHUSD", "symbol": "ETHUSD",
+  "unavailable_fields": ["quantity_step", "minimum_order_size", "maximum_order_size", "verified_contract_kind", "verified_contract_multiplier"],
+  "venue": "DELTA"
+}
