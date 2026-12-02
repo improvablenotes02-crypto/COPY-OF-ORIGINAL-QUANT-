@@ -53,6 +53,9 @@ if str(REPO_ROOT) not in sys.path:
 # import because config.settings reads the environment at import.
 os.environ.setdefault("PAPER_MODE", "true")
 os.environ.setdefault("CONTROL_API_ENABLED", "true")
+# Preview is a research surface, not a synthetic-market demo. Refuse
+# startup unless verified venue contract metadata is available.
+os.environ.setdefault("QE_REQUIRE_VERIFIED_CONTRACTS", "1")
 os.environ.setdefault("CONTROL_API_TOKEN",
                       os.getenv("PREVIEW_TOKEN",
                                "paper-preview-local-dev"))
@@ -82,6 +85,12 @@ def _refuse_live():
 
 def main() -> int:
     _refuse_live()
+
+    if os.getenv("QE_REQUIRE_VERIFIED_CONTRACTS", "").strip().lower() not in (
+            "1", "true", "yes", "on"):
+        print("REFUSED: QE_REQUIRE_VERIFIED_CONTRACTS must be enabled.",
+              file=sys.stderr)
+        return 2
 
     symbols = [s.strip() for s in
                os.getenv("PREVIEW_SYMBOLS", "BTCUSDT").split(",")
@@ -136,7 +145,7 @@ def main() -> int:
     print("PRODUCTION READY: FALSE")
     print("API             : http://127.0.0.1:%d (token required)" % port)
     print("DASHBOARD       : http://127.0.0.1:%d/dashboard" % port)
-    print("API TOKEN       : %s" % token)
+    print("API AUTH        : bearer token configured (value not logged)")
     print("(localhost-only development default; override with "
           "CONTROL_API_TOKEN)")
     if stop_after:
