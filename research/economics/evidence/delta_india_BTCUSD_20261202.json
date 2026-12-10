@@ -1,0 +1,20 @@
+{
+  "captured_at": "2026-12-02T16:20:18.569840Z",
+  "evidence_sha256": "1146eb10c1702d1cc7bd06025b3fa200a92fd63eb99ea88a6a32ed5141c2f06d",
+  "executable_spec_status": "BLOCKED_INCOMPLETE_CONTRACT_RULES",
+  "product": {
+    "contract_type": "perpetual_futures", "contract_unit_currency": "BTC",
+    "contract_value_observed": "0.001", "id": 27, "is_quanto": false,
+    "maker_commission_rate": "0.0002", "maximum_order_size": null, "minimum_order_size": null,
+    "quantity_step": null, "quoting_asset": {"id": 14, "precision": 8, "symbol": "USD"},
+    "settlement_time": null, "settling_asset": {"id": 14, "precision": 8, "symbol": "USD"},
+    "state": "live", "symbol": "BTCUSD", "taker_commission_rate": "0.0005",
+    "tick_size": "0.5", "trading_status": "operational",
+    "underlying_asset": {"id": 13, "precision": 8, "symbol": "BTC"},
+    "verified_contract_kind": null, "verified_contract_multiplier": null
+  },
+  "product_id": 27, "provenance_status": "REAL", "region": "INDIA",
+  "schema_version": "1", "source_endpoint": "/v2/products/BTCUSD", "symbol": "BTCUSD",
+  "unavailable_fields": ["quantity_step", "minimum_order_size", "maximum_order_size", "verified_contract_kind", "verified_contract_multiplier"],
+  "venue": "DELTA"
+}

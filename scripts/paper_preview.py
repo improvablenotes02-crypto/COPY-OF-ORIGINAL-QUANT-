@@ -103,8 +103,11 @@ def main() -> int:
         RestPollingCandleTransport,
     )
 
+    # This preview must never inherit the synthetic SPOT fallback. Pass
+    # strictness directly so importing this launcher cannot mutate global
+    # environment state or weaken unrelated test/runtime isolation.
     manager = ExplicitSymbolUniverseManager(
-        symbols=symbols, timeframe=timeframe)
+        symbols=symbols, timeframe=timeframe, strict_contracts=True)
 
     # Pre-created shared transport (multiplex model): the factory
     # hands the SAME instance to every worker, and the preview
@@ -136,7 +139,7 @@ def main() -> int:
     print("PRODUCTION READY: FALSE")
     print("API             : http://127.0.0.1:%d (token required)" % port)
     print("DASHBOARD       : http://127.0.0.1:%d/dashboard" % port)
-    print("API TOKEN       : %s" % token)
+    print("API AUTH        : bearer token configured (value not logged)")
     print("(localhost-only development default; override with "
           "CONTROL_API_TOKEN)")
     if stop_after:
