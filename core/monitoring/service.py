@@ -188,7 +188,27 @@ def start_paper_service(
         stop_api(server)
         raise
 
-    lifecycle.start()
+    try:
+        lifecycle.start()
+    except Exception:
+        # Do not leave authenticated HTTP services running when the
+        # authoritative engine fails during startup. Preserve the original
+        # startup exception even if a cleanup operation also fails.
+        try:
+            lifecycle.stop()
+        except Exception:
+            pass
+
+        stop_api(server)
+
+        from core.remote.service import stop_active_remote_gateway
+
+        try:
+            stop_active_remote_gateway()
+        except Exception:
+            pass
+
+        raise
 
     # Bounded preview runs: stop the lifecycle after N seconds
     # via a daemon timer (same thread-safe stop() the API
