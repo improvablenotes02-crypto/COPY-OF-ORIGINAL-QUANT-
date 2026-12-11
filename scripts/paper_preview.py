@@ -103,8 +103,10 @@ def main() -> int:
         RestPollingCandleTransport,
     )
 
+    # Refuse the synthetic spot fallback: the preview must run only
+    # when every requested instrument has a verified contract definition.
     manager = ExplicitSymbolUniverseManager(
-        symbols=symbols, timeframe=timeframe)
+        symbols=symbols, timeframe=timeframe, strict_contracts=True)
 
     # Pre-created shared transport (multiplex model): the factory
     # hands the SAME instance to every worker, and the preview
@@ -122,7 +124,6 @@ def main() -> int:
     )
     routes = preview_routes(engine, transport)
 
-    token = os.getenv("CONTROL_API_TOKEN", "")
     port = int(os.getenv("CONTROL_API_PORT", "8787"))
 
     print("=" * 60)
@@ -136,7 +137,7 @@ def main() -> int:
     print("PRODUCTION READY: FALSE")
     print("API             : http://127.0.0.1:%d (token required)" % port)
     print("DASHBOARD       : http://127.0.0.1:%d/dashboard" % port)
-    print("API TOKEN       : %s" % token)
+    print("API AUTH        : bearer token configured (value not logged)")
     print("(localhost-only development default; override with "
           "CONTROL_API_TOKEN)")
     if stop_after:
