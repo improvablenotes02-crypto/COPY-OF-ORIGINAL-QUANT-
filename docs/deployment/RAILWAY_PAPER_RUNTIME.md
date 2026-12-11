@@ -43,3 +43,34 @@ exchange order writing through Railway environment-variable drift.
    of a connected dashboard or a verified trading feed.
 
 No production deployment is performed by this repository change.
+
+## Read-only L2 capture workers
+
+The standalone L2 recorder is separate from the PAPER application process. It
+must be launched only by its dedicated capture service, with a persistent volume
+mounted at the selected output directory. It does not place, amend, or cancel
+orders and does not provide strategy candles.
+
+Select the venue environment explicitly. The CLI defaults to testnet for
+backward compatibility; production is never inferred from a service name or
+from an arbitrary endpoint override.
+
+Example for a dedicated India production capture service:
+
+```sh
+python scripts/capture_l2_continuous_pipeline.py \
+  --environment production \
+  --symbols BTCUSD \
+  --duration 86400 \
+  --output-dir /data/captures/btcusd
+```
+
+Use a separate process and volume path for ETHUSD. The endpoint resolver permits
+only Delta India's recognized production public WebSocket host when
+`--environment production` is selected, and only the recognized testnet host
+when `--environment testnet` is selected. Overrides cannot switch environments
+or use an insecure transport. Keep capture services parked until their mounted
+volume, restart policy, disk quota, and retention policy have been reviewed.
+A completed capture is evidence for L2 continuity only; it is not a verified
+OHLCV strategy feed and must not be represented as paper-runtime connectivity.
+
