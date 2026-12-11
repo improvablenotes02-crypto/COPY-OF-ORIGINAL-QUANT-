@@ -39,6 +39,7 @@ Stdlib only: http.server, json, hmac, threading, dataclasses.
 ====================================================
 """
 
+import math
 import hmac
 import json
 import os
