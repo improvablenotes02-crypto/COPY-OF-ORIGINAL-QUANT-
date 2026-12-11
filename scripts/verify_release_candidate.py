@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import re
 import shutil
 import stat
@@ -30,6 +31,23 @@ def sha256(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def publish_bytes_no_clobber(path: Path, payload: bytes) -> None:
+    """Atomically publish complete bytes without replacing an existing path."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    staged_fd, staged_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".staged", dir=path.parent
+    )
+    staged = Path(staged_name)
+    try:
+        with os.fdopen(staged_fd, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(staged, path)
+    finally:
+        staged.unlink(missing_ok=True)
 
 
 def prohibited_member(name: str) -> bool:
@@ -184,40 +202,83 @@ def verify_extracted_archive(path: Path) -> tuple[int, list[str]]:
     return member_count, members
 
 
-def build_candidate(root: Path, output: Path) -> dict:
+def build_candidate(root: Path, output: Path, manifest_output: Path | None = None) -> dict:
     root = root.resolve()
     output = output.resolve()
+    record = output.with_suffix(output.suffix + ".sha256.txt")
     builder = root / "scripts" / "build_release.py"
+    if output.exists():
+        raise FileExistsError(f"candidate archive already exists: {output}")
+    if record.exists():
+        raise FileExistsError(f"candidate verification record already exists: {record}")
+    if manifest_output is not None:
+        manifest_output = manifest_output.resolve()
+        if manifest_output in (output, record):
+            raise RuntimeError("archive, verification record, and detached manifest outputs must differ")
+        if manifest_output.exists():
+            raise FileExistsError(f"detached manifest already exists: {manifest_output}")
+        try:
+            manifest_output.relative_to(root)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError("detached manifest output must be outside the release tree")
     if not builder.is_file():
         raise RuntimeError(f"release builder not found: {builder}")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="qe-phase231-") as temp:
         temp_root = Path(temp)
         first, second = temp_root / "candidate-a.zip", temp_root / "candidate-b.zip"
-        for target in (first, second):
-            subprocess.run(
-                [sys.executable, str(builder), "--root", str(root), "--output", str(target)],
-                check=True, capture_output=True, text=True, timeout=180,
-            )
+        first_manifest = temp_root / "manifest-a.sha256"
+        second_manifest = temp_root / "manifest-b.sha256"
+        for target, detached in ((first, first_manifest), (second, second_manifest)):
+            command = [sys.executable, str(builder), "--root", str(root), "--output", str(target)]
+            if manifest_output is not None:
+                command.extend(("--manifest-output", str(detached)))
+            subprocess.run(command, check=True, capture_output=True, text=True, timeout=180)
         first_hash, second_hash = sha256(first), sha256(second)
+        detached_bytes = None
+        if manifest_output is not None:
+            detached_bytes = first_manifest.read_bytes()
+            if detached_bytes != second_manifest.read_bytes():
+                raise RuntimeError("detached manifest reproducibility failure")
         if first_hash != second_hash:
             raise RuntimeError(f"reproducibility failure: {first_hash} != {second_hash}")
         members, _ = verify_extracted_archive(first)
-        shutil.copyfile(first, output)
+        # Stage beside the destination, then publish with an atomic no-clobber
+        # hard link. This closes the preflight-check/copy race and never exposes
+        # a partially copied candidate at the final path.
+        staged_fd, staged_name = tempfile.mkstemp(
+            prefix=f".{output.name}.", suffix=".staged", dir=output.parent
+        )
+        staged = Path(staged_name)
+        try:
+            with os.fdopen(staged_fd, "wb") as destination, first.open("rb") as source:
+                shutil.copyfileobj(source, destination)
+                destination.flush()
+                os.fsync(destination.fileno())
+            os.link(staged, output)
+        finally:
+            staged.unlink(missing_ok=True)
     # Verify the exact copied artifact, not only the temporary build.
     copied_members, _ = verify_extracted_archive(output)
     final_hash = sha256(output)
     if final_hash != first_hash or copied_members != members:
         raise RuntimeError("copied candidate differs from verified build")
-    record = output.with_suffix(output.suffix + ".sha256.txt")
-    record.write_text(
+    if manifest_output is not None:
+        with zipfile.ZipFile(output) as archive:
+            embedded_manifest = archive.read("BUILD_MANIFEST.sha256")
+        if detached_bytes != embedded_manifest:
+            raise RuntimeError("detached manifest differs from the verified archive manifest")
+        publish_bytes_no_clobber(manifest_output, detached_bytes)
+    record_text = (
         "QuantEngine CI release candidate verification\n"
         f"Artifact: {output.name}\nSHA-256: {final_hash}\n"
         f"Bytes: {output.stat().st_size}\nArchive members: {copied_members}\n"
         "Reproducible second build: PASS\nZIP integrity: PASS\nHost extraction: PASS\n"
-        "Manifest coverage: PASS\nManifest payload digests: PASS\nSecret-file exclusion: PASS\n",
-        encoding="utf-8", newline="\n",
+        "Manifest coverage: PASS\nManifest payload digests: PASS\nSecret-file exclusion: PASS\n"
     )
+    publish_bytes_no_clobber(record, record_text.encode("utf-8"))
     return {"artifact": str(output), "sha256": final_hash,
             "bytes": output.stat().st_size, "members": copied_members,
             "record": str(record)}
@@ -292,24 +353,64 @@ def verify_detached_record(artifact: Path, record: Path) -> dict:
             "detached_record": "PASS"}
 
 
+def verify_detached_manifest(artifact: Path, manifest: Path) -> dict:
+    """Verify detached manifest bytes against the archive's embedded manifest."""
+    artifact = artifact.resolve()
+    manifest = manifest.resolve()
+    if not artifact.is_file():
+        raise RuntimeError(f"artifact not found: {artifact}")
+    if not manifest.is_file():
+        raise RuntimeError(f"detached manifest not found: {manifest}")
+    if manifest.stat().st_size > 16 * 1024 * 1024:
+        raise RuntimeError("detached manifest exceeds the 16 MiB size limit")
+    verify_archive(artifact)
+    with zipfile.ZipFile(artifact) as archive:
+        embedded = archive.read("BUILD_MANIFEST.sha256")
+    detached = manifest.read_bytes()
+    if detached != embedded:
+        raise RuntimeError("detached manifest does not match the archive's embedded BUILD_MANIFEST.sha256")
+    return {
+        "artifact": str(artifact),
+        "artifact_sha256": sha256(artifact),
+        "manifest": str(manifest),
+        "manifest_sha256": hashlib.sha256(detached).hexdigest(),
+        "manifest_bytes": len(detached),
+        "detached_manifest_match": True,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("."))
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--manifest-output", type=Path,
+        help="emit a detached versioned manifest while building a reproducible candidate",
+    )
     parser.add_argument("--verify-record", type=Path, help="verify this artifact against --record")
+    parser.add_argument("--verify-manifest", type=Path, help="verify a detached manifest against --artifact")
+    parser.add_argument("--artifact", type=Path, help="archive used with --verify-manifest")
     parser.add_argument("--record", type=Path, help="detached record path used with --verify-record")
     args = parser.parse_args()
     try:
         if args.verify_record is not None:
-            if args.output is not None or args.record is None:
-                parser.error("--verify-record requires --record and cannot be combined with --output")
+            if (args.output is not None or args.record is None or args.manifest_output is not None
+                    or args.verify_manifest is not None or args.artifact is not None):
+                parser.error("--verify-record requires --record and cannot be combined with build or manifest-verification arguments")
             result = verify_detached_record(args.verify_record, args.record)
+        elif args.verify_manifest is not None:
+            if (args.artifact is None or args.output is not None or args.record is not None
+                    or args.manifest_output is not None):
+                parser.error("--verify-manifest requires --artifact and cannot be combined with build or record-verification arguments")
+            result = verify_detached_manifest(args.artifact, args.verify_manifest)
         else:
+            if args.artifact is not None:
+                parser.error("--artifact is only valid with --verify-manifest")
             if args.output is None:
                 parser.error("--output is required unless --verify-record is used")
             if args.record is not None:
                 parser.error("--record is only valid with --verify-record")
-            result = build_candidate(args.root, args.output)
+            result = build_candidate(args.root, args.output, args.manifest_output)
     except Exception as exc:
         print(f"release candidate verification FAILED: {exc}", file=sys.stderr)
         return 1
