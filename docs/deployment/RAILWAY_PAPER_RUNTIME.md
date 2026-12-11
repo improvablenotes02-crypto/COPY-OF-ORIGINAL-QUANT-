@@ -1,7 +1,9 @@
 # Railway paper-runtime service
 
-The repository-level `railway.json` selects
+The repository-level `Procfile` selects
 `scripts/railway_paper_entrypoint.py` as the Railway process entrypoint.
+Railpack recognizes the Procfile process declaration; this avoids adding a
+new `railway.json`/Config-as-Code dependency.
 The wrapper forces `EXECUTION_MODE=PAPER`, `PAPER_MODE=true`,
 `LIVE_MODE=false`, `LIVE_EXECUTE=false`, and `ALLOW_LIVE=false` before
 loading the application. This service therefore cannot be used to arm live
@@ -21,7 +23,7 @@ exchange order writing through Railway environment-variable drift.
   role token (use VIEW for a read-only dashboard), and a valid TLS
   certificate/key pair. Do not disable TLS or expose the localhost Control
   API directly to the public network.
-- A Railway build/deploy configuration does not provision secrets, create a
+- A Procfile process declaration does not provision secrets, create a
   public domain, connect the Vercel dashboard, or certify paper-data quality.
   Those remain separate operator/integration gates.
 
