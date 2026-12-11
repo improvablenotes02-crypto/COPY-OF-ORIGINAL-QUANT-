@@ -39,7 +39,10 @@ if str(ROOT) not in sys.path:
 from core.research.l2_book_tracker import L2BookTracker, BookValidityState
 from core.research.l2_capture_diagnostics import CaptureEventRecorder
 
-DEFAULT_PUBLIC_WS_URL = "wss://socket-ind-pub.testnet.deltaex.org"
+TESTNET_PUBLIC_WS_URL = "wss://socket-ind-pub.testnet.deltaex.org"
+PRODUCTION_PUBLIC_WS_URL = "wss://public-socket.india.delta.exchange"
+# Preserve the historical default for direct callers; production must be explicit.
+DEFAULT_PUBLIC_WS_URL = TESTNET_PUBLIC_WS_URL
 TARGET_SYMBOLS = ["BTCUSD", "ETHUSD", "SOLUSD"]
 
 
@@ -55,6 +58,34 @@ def classify_endpoint_environment(endpoint: str) -> str:
     if host == "socket-ind-pub.testnet.deltaex.org":
         return "SANDBOX / TESTNET"
     return "UNKNOWN"
+
+
+def resolve_capture_endpoint(environment: str, endpoint_override: Optional[str] = None) -> str:
+    """Resolve a capture environment to its exact allowlisted public WSS host."""
+    selected = (environment or "").strip().lower()
+    endpoints = {
+        "production": PRODUCTION_PUBLIC_WS_URL,
+        "testnet": TESTNET_PUBLIC_WS_URL,
+    }
+    if selected not in endpoints:
+        raise ValueError("Capture environment must be 'production' or 'testnet'.")
+
+    endpoint = (endpoint_override or endpoints[selected]).strip()
+    parsed = urlsplit(endpoint)
+    expected_host = urlsplit(endpoints[selected]).hostname
+    if (
+        parsed.scheme.lower() != "wss"
+        or (parsed.hostname or "").lower().rstrip(".") != expected_host
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.port not in (None, 443)
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(
+            f"Endpoint is not an approved {selected} Delta public WebSocket URL."
+        )
+    return endpoint
 
 
 class ContinuousStreamingL2CapturePipeline:
@@ -421,7 +452,14 @@ def parse_args():
     parser = argparse.ArgumentParser(description="QuantEngine Phase 191 Streaming Read-Only L2 Capture Pipeline")
     parser.add_argument("--symbols", nargs="+", default=["BTCUSD", "ETHUSD"], help="Symbols to capture (default: BTCUSD ETHUSD)")
     parser.add_argument("--duration", type=float, default=86400.0, help="Target duration in seconds (default: 86400 for 24h)")
-    parser.add_argument("--endpoint", default=DEFAULT_PUBLIC_WS_URL, help="Public WebSocket endpoint")
+    parser.add_argument(
+        "--environment", choices=("testnet", "production"), default="testnet",
+        help="Delta public market-data environment (production must be selected explicitly)",
+    )
+    parser.add_argument(
+        "--endpoint", default=None,
+        help="Optional endpoint override; host must match the selected environment",
+    )
     parser.add_argument("--output-dir", default="research/captures/phase191_l2", help="Output directory")
     parser.add_argument("--stale-threshold", type=float, default=5.0, help="Stale threshold in seconds")
     parser.add_argument("--max-disk-mb", type=float, default=1024.0, help="Max disk safety ceiling in MB")
@@ -433,7 +471,7 @@ def main():
     args = parse_args()
     pipeline = ContinuousStreamingL2CapturePipeline(
         symbols=args.symbols,
-        endpoint=args.endpoint,
+        endpoint=resolve_capture_endpoint(args.environment, args.endpoint),
         output_dir=args.output_dir,
         duration_seconds=args.duration,
         stale_threshold_seconds=args.stale_threshold,
