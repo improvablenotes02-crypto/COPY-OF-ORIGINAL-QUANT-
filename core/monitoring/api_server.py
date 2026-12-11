@@ -106,7 +106,13 @@ def _json_safe(value):
     tolerating dataclasses, exceptions, sets, and non-serializable
     leaves. Never raises."""
 
-    if value is None or isinstance(value, (str, int, float, bool)):
+    # JSON has no NaN or Infinity values. Keep the monitoring API
+    # interoperable with strict JSON clients by normalizing non-finite
+    # floats to null instead of emitting JavaScript-invalid numeric tokens.
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+
+    if value is None or isinstance(value, (str, int, bool)):
 
         return value
 

@@ -37,6 +37,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.research.l2_book_tracker import L2BookTracker, BookValidityState
+from core.research.l2_capture_diagnostics import CaptureEventRecorder
 
 DEFAULT_PUBLIC_WS_URL = "wss://socket-ind-pub.testnet.deltaex.org"
 TARGET_SYMBOLS = ["BTCUSD", "ETHUSD", "SOLUSD"]
@@ -102,6 +103,7 @@ class ContinuousStreamingL2CapturePipeline:
         self.freshness_violations_count = 0
         self.freshness_violations_by_symbol = {symbol: 0 for symbol in self.symbols}
         self._stale_symbols = set()
+        self._event_recorder = CaptureEventRecorder()
         
         self._raw_file_handle: Optional[BinaryIO] = None
         self._raw_capture_path: Optional[Path] = None
@@ -119,8 +121,10 @@ class ContinuousStreamingL2CapturePipeline:
                     self._stale_symbols.add(symbol)
                     self.freshness_violations_count += 1
                     self.freshness_violations_by_symbol[symbol] = self.freshness_violations_by_symbol.get(symbol, 0) + 1
-            elif tracker.state == BookValidityState.VALID:
+                    self._event_recorder.freshness_stale(connection_epoch=max(0, self.connection_epoch), symbol=symbol)
+            elif tracker.state == BookValidityState.VALID and symbol in self._stale_symbols:
                 self._stale_symbols.discard(symbol)
+                self._event_recorder.freshness_recovered(connection_epoch=max(0, self.connection_epoch), symbol=symbol)
 
     def _build_subscription_payload(self) -> Dict[str, Any]:
         """Construct read-only subscription payload for public orderbook and trades."""
@@ -269,6 +273,7 @@ class ContinuousStreamingL2CapturePipeline:
                     max_size=16 * 1024 * 1024,
                 ) as ws:
                     self.connection_epoch += 1
+                    self._event_recorder.transport_connected(connection_epoch=self.connection_epoch)
                     print(f"[+] Connected to {self.endpoint}. Subscribing...")
                     await ws.send(sub_msg)
 
@@ -287,6 +292,7 @@ class ContinuousStreamingL2CapturePipeline:
 
             except (websockets.exceptions.ConnectionClosed, OSError, Exception) as exc:
                 self.reconnect_count += 1
+                self._event_recorder.transport_disconnected(connection_epoch=max(0, self.connection_epoch), reason=type(exc).__name__)
                 for tr in self.trackers.values():
                     tr.reset(reason=f"Transport reconnect: {type(exc).__name__}")
                 if time.monotonic() < deadline_mono and not self.stop_requested:
@@ -336,6 +342,7 @@ class ContinuousStreamingL2CapturePipeline:
             "zero_unexpected_frames": self.unexpected_frames_count == 0,
             "zero_persistence_errors": self.persistence_errors_count == 0,
             "zero_symbol_freshness_violations": self.freshness_violations_count == 0,
+            "capture_event_diagnostics_complete": self._event_recorder.complete and self._event_recorder.dropped_events == 0,
             "raw_capture_persistence_complete": self.persistence_complete,
             "all_symbol_books_valid": symbol_books_valid,
             "not_operator_or_safety_stopped": not self.stop_requested,
@@ -370,6 +377,7 @@ class ContinuousStreamingL2CapturePipeline:
             "persistence_errors_count": self.persistence_errors_count,
             "freshness_violations_count": self.freshness_violations_count,
             "freshness_violations_by_symbol": dict(self.freshness_violations_by_symbol),
+            "capture_event_diagnostics": self._event_recorder.summary_dict(),
             "configured_symbols": list(self.symbols),
             "raw_capture_persistence_complete": self.persistence_complete,
             "raw_capture_file": str(self._raw_capture_path.name) if self._raw_capture_path else None,

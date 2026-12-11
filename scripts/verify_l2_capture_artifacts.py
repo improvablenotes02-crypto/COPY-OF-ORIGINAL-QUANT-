@@ -6,6 +6,7 @@ orders. Integrity success does not itself establish a VERIFIED_24H evidence verd
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 from contextlib import contextmanager
 import hashlib
 import json
@@ -310,6 +311,65 @@ def _validate_accepted_book_levels(raw: dict[str, Any], record_number: int) -> N
                     )
 
 
+def _validate_capture_event_diagnostics(summary: dict[str, Any]) -> None:
+    """Validate the optional lifecycle trace without treating it as proof of a clean capture."""
+    diagnostics = summary.get("capture_event_diagnostics")
+    if diagnostics is None:
+        return  # Backward-compatible verification for pre-diagnostics archives.
+    if not isinstance(diagnostics, dict) or diagnostics.get("schema_version") != 1:
+        raise CaptureVerificationError("Capture event diagnostics schema is unsupported")
+    events = diagnostics.get("events")
+    count = diagnostics.get("event_count")
+    dropped = diagnostics.get("dropped_events")
+    complete = diagnostics.get("complete")
+    if (not isinstance(events, list) or len(events) > 2_000
+            or type(count) is not int or count != len(events)
+            or type(dropped) is not int or dropped < 0
+            or type(complete) is not bool):
+        raise CaptureVerificationError("Capture event diagnostics counters are inconsistent")
+    if (complete and dropped != 0) or (not complete and dropped == 0):
+        raise CaptureVerificationError("Capture diagnostics completeness and drop count disagree")
+    allowed = {"transport_connected", "transport_disconnected",
+               "symbol_stale_started", "symbol_stale_recovered"}
+    previous_mono = -1
+    for index, event in enumerate(events):
+        if not isinstance(event, dict) or event.get("event_index") != index:
+            raise CaptureVerificationError("Capture event indices are not contiguous")
+        event_type = event.get("event_type")
+        epoch = event.get("connection_epoch")
+        mono = event.get("receipt_mono_ns")
+        if event_type not in allowed or type(epoch) is not int or epoch < 0:
+            raise CaptureVerificationError("Capture event type or connection epoch is invalid")
+        if type(mono) is not int or mono < previous_mono:
+            raise CaptureVerificationError("Capture event monotonic receipts are not ordered")
+        previous_mono = mono
+        timestamp = event.get("timestamp_utc")
+        try:
+            parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise CaptureVerificationError("Capture event UTC timestamp is invalid") from exc
+        offset = parsed.utcoffset() if parsed.tzinfo is not None else None
+        if offset is None or offset.total_seconds() != 0:
+            raise CaptureVerificationError("Capture event timestamp must be timezone-aware UTC")
+        symbol = event.get("symbol")
+        reason = event.get("reason")
+        if event_type.startswith("symbol_"):
+            if not isinstance(symbol, str) or not symbol.strip():
+                raise CaptureVerificationError("Symbol freshness event has no symbol")
+        elif symbol is not None:
+            raise CaptureVerificationError("Transport event must not carry a symbol")
+        if reason is not None and not isinstance(reason, str):
+            raise CaptureVerificationError("Capture event reason must be text or null")
+        if event_type == "transport_disconnected" and (not isinstance(reason, str) or not reason):
+            raise CaptureVerificationError("Transport disconnect event requires a reason")
+    if not complete:
+        checks = summary.get("continuity_checks")
+        if (not isinstance(checks, dict)
+                or checks.get("capture_event_diagnostics_complete") is not False
+                or summary.get("continuity_evidence_verdict") == "VERIFIED_24H"):
+            raise CaptureVerificationError("Incomplete event diagnostics cannot support a verified capture verdict")
+
+
 def _verify_capture_in_directory(summary_path: Path, directory_fd: int | None) -> dict[str, Any]:
     summary_path = Path(summary_path)
     verification_cpu_started = time.process_time()
@@ -333,6 +393,7 @@ def _verify_capture_in_directory(summary_path: Path, directory_fd: int | None) -
     _validate_json_structure(summary, "Summary JSON")
     if not isinstance(summary, dict):
         raise CaptureVerificationError("Summary root must be a JSON object")
+    _validate_capture_event_diagnostics(summary)
 
     raw_name = summary.get("raw_capture_file")
     if (

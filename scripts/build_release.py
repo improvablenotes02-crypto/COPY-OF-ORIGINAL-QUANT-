@@ -14,6 +14,8 @@ writes the output hash anywhere inside the tree. Exclusions mirror
 
 Usage:
     python scripts/build_release.py --root . --output ../out.zip
+    python scripts/build_release.py --root . --output ../out.zip \
+        --manifest-output ../release-baselines/BUILD_MANIFEST_PHASE-NNN.sha256
 """
 from __future__ import annotations
 
@@ -36,18 +38,47 @@ def _load_manifest_module():
     return mod
 
 
-def build(root: Path, output: Path) -> dict:
+def build(root: Path, output: Path, manifest_output: Path | None = None) -> dict:
     mod = _load_manifest_module()
+    root = root.resolve()
+    output = output.resolve()
+    detached_manifest = manifest_output is not None
+    if detached_manifest:
+        manifest_output = manifest_output.resolve()
+        if manifest_output == output:
+            raise ValueError("archive and detached manifest outputs must differ")
+        for candidate, label in ((output, "archive"), (manifest_output, "detached manifest")):
+            try:
+                candidate.relative_to(root)
+            except ValueError:
+                pass
+            else:
+                raise ValueError(f"{label} output must be outside the release tree in detached mode")
 
-    # 1. regenerate + 2. verify
+    # 1. regenerate + 2. verify. Detached mode deliberately leaves the
+    # historical in-tree BUILD_MANIFEST.sha256 untouched and packages the
+    # freshly generated manifest bytes as a virtual archive member.
     # newline="\n" is deliberate: the packed manifest's bytes must equal a
     # fresh generation on every platform.  Text-mode here translated "\n" to
     # CRLF on Windows, so the revision-1 archive shipped a manifest that a
     # platform using LF conventions could not reproduce byte-for-byte (the
     # audit's F-03).
-    (root / MANIFEST_NAME).write_text(mod.generate(root), encoding="utf-8",
-                                      newline="\n")
-    problems = mod.verify(root, root / MANIFEST_NAME)
+    manifest_text = mod.generate(root)
+    if detached_manifest:
+        manifest_path = manifest_output
+        # Detached manifests are versioned release records. Refuse to
+        # replace an existing record: a repeated build must choose a new
+        # versioned path rather than silently rewriting historical evidence.
+        if manifest_path.exists():
+            raise FileExistsError(
+                f"detached manifest already exists; refusing to overwrite: {manifest_path}"
+            )
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_text(manifest_text, encoding="utf-8", newline="\n")
+    else:
+        manifest_path = root / MANIFEST_NAME
+        manifest_path.write_text(manifest_text, encoding="utf-8", newline="\n")
+    problems = mod.verify(root, manifest_path)
     if problems:
         raise SystemExit("manifest verify failed: %s" % problems)
 
@@ -68,7 +99,8 @@ def build(root: Path, output: Path) -> dict:
             info.create_system = 3  # Unix; normalized regular-file permissions
             info.external_attr = (0o100644 & 0xFFFF) << 16
             info.flag_bits |= 0x800  # UTF-8 filenames
-            z.writestr(info, (root / rel).read_bytes(), compress_type=zipfile.ZIP_DEFLATED,
+            payload = manifest_text.encode("utf-8") if rel == MANIFEST_NAME else (root / rel).read_bytes()
+            z.writestr(info, payload, compress_type=zipfile.ZIP_DEFLATED,
                        compresslevel=9)
 
     # 4. coverage assert
@@ -90,8 +122,15 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", type=Path, default=Path("."))
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument(
+        "--manifest-output", type=Path,
+        help="write a fresh detached manifest without changing the historical in-tree manifest",
+    )
     args = p.parse_args(argv)
-    info = build(args.root.resolve(), args.output.resolve())
+    info = build(
+        args.root.resolve(), args.output.resolve(),
+        args.manifest_output.resolve() if args.manifest_output else None,
+    )
     for k, v in info.items():
         print("%s: %s" % (k, v))
     return 0
