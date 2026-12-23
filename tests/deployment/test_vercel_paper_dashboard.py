@@ -26,6 +26,18 @@ class VercelPaperDashboardTests(unittest.TestCase):
         ):
             self.assertIn(marker, page)
 
+    def test_production_release_hold_is_visible_and_explicitly_non_authorizing(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'href="#release-gate"',
+            'id="release-gate" role="note" aria-labelledby="release-hold-title"',
+            "Production release: HOLD",
+            "static, read-only research surface",
+            "historic release evidence",
+            "Do not use this page as approval",
+        ):
+            self.assertIn(marker, page)
+
     def test_operational_readiness_is_explicitly_static_and_fail_closed(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
