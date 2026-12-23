@@ -219,7 +219,7 @@
       settled.forEach(function(item){
         if(!item.error){lastResults[item.name]=item.data;results[item.name]=item.data;statuses[item.name]={state:"ok"};}
         else{failures++;if(lastResults[item.name]){results[item.name]=lastResults[item.name];statuses[item.name]={state:"stale",message:"Previous value retained"};}
-          else{statuses[item.name]={state:"error",message:item.error.name==="AbortError"?"Request timed out after 12 seconds":"Request failed"};}}
+          else{statuses[item.name]={state:"error",message:item.error.name==="AbortError"?"request timed out after 12 seconds":"request failed"};}}
       });
       render(results,statuses);
       var receivedAt=new Date();
