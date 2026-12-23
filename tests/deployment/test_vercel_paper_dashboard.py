@@ -277,3 +277,32 @@ class VercelPaperDashboardTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_dashboard_keeps_healthy_endpoint_snapshots_when_another_endpoint_fails(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            "Promise.all(endpoints.map(async function(name)",
+            "return {name:name,data:data}",
+            "return {name:name,error:error}",
+            'state:"stale"',
+            'state:"error"',
+            "Partially degraded",
+            "unaffected snapshots remain available",
+            "lastResults={}",
+            "generation++",
+            "Credentials and retained snapshots cleared from memory",
+        ):
+            self.assertIn(marker, page)
+
+    def test_endpoint_status_labels_are_textual_and_stale_values_are_disclosed(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'className="snapshot-card "+status.state',
+            "Updated this poll",
+            "Stale · last success retained in this connection",
+            "Unavailable · "+status.message,
+            ".snapshot-card.error",
+            ".snapshot-card.stale",
+        ):
+            self.assertIn(marker, page)
+

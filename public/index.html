@@ -23,7 +23,7 @@
     .connection-state{color:var(--amber);font-size:13px}
     .snapshot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
     .snapshot-grid>div{min-width:0;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
-    .snapshot-grid strong,.snapshot-grid span{display:block;overflow-wrap:anywhere}
+    .snapshot-grid strong,.snapshot-grid span,.snapshot-grid small{display:block;overflow-wrap:anywhere}.snapshot-card.error{border-color:#8a4b43}.snapshot-card.stale{border-color:#8a6b35}.snapshot-meta{margin-top:7px;color:var(--muted);font-size:11px}.snapshot-card.error .snapshot-meta{color:#f0aaa0}.snapshot-card.stale .snapshot-meta{color:var(--amber)}
     .snapshot-grid strong{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
     .snapshot-grid span{margin-top:5px;font-size:16px;font-weight:700}
     @media(max-width:600px){.snapshot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -188,36 +188,53 @@
     }
     return "Snapshot available";
   }
-  function render(results){
+  function render(results,statuses){
     var specs=[["Runtime","health"],["Universe","universe"],["Subscriptions","subscriptions"],["Performance","performance"],["Open positions","positions"],["Account","account"],["Risk","risk"]];
     grid.replaceChildren();
-    specs.forEach(function(item){var card=document.createElement("div"),title=document.createElement("strong"),val=document.createElement("span");title.textContent=item[0];val.textContent=displaySnapshot(item[1],results);card.append(title,val);grid.append(card);});
+    specs.forEach(function(item){
+      var name=item[1],status=statuses[name]||{state:"unavailable"},card=document.createElement("div"),title=document.createElement("strong"),val=document.createElement("span"),meta=document.createElement("small");
+      card.className="snapshot-card "+status.state;title.textContent=item[0];val.textContent=displaySnapshot(name,results);
+      meta.className="snapshot-meta";
+      meta.textContent=status.state==="ok"?"Updated this poll":status.state==="stale"?"Stale · last success retained in this connection":status.state==="error"?"Unavailable · "+status.message:"Unavailable";
+      card.append(title,val,meta);grid.append(card);
+    });
   }
+  var lastResults={},generation=0;
   async function poll(){
-    if(!active||inFlight)return; inFlight=true;grid.setAttribute("aria-busy","true");
-    requestController=new AbortController();
-    var timeout=setTimeout(function(){if(requestController)requestController.abort();},12000);
+    if(!active||inFlight)return;inFlight=true;var pollGeneration=generation;grid.setAttribute("aria-busy","true");
+    var controller=new AbortController();requestController=controller;
+    var timeout=setTimeout(function(){controller.abort();},12000);
     try{
-      var results={};
       var settled=await Promise.all(endpoints.map(async function(name){
-        var response=await fetch(base+"/"+name,{method:"GET",headers:{"Authorization":"Bearer "+token,"Accept":"application/json"},cache:"no-store",credentials:"omit",signal:requestController.signal});
-        if(!response.ok)throw new Error(name+" returned HTTP "+response.status);
-        var data=await response.json();
-        if(!data||typeof data!=="object"||Array.isArray(data))throw new Error(name+" returned an invalid snapshot.");
-        return [name,data];
+        try{
+          var response=await fetch(base+"/"+name,{method:"GET",headers:{"Authorization":"Bearer "+token,"Accept":"application/json"},cache:"no-store",credentials:"omit",signal:controller.signal});
+          if(!response.ok)throw new Error("HTTP "+response.status);
+          var data=await response.json();
+          if(!data||typeof data!=="object"||Array.isArray(data))throw new Error("Invalid snapshot shape");
+          return {name:name,data:data};
+        }catch(error){return {name:name,error:error};}
       }));
-      settled.forEach(function(pair){results[pair[0]]=pair[1];});
-      if(active){render(results);var receivedAt=new Date();setState("Connected · authenticated read-only snapshots · browser received at "+receivedAt.toLocaleString()+" (source timestamp not supplied by API).");}
-    }catch(error){
-      if(active){render({});setState("Connection degraded · "+(error.name==="AbortError"?"request timed out after 12 seconds":error.message)+" · snapshot values cleared to avoid stale display.");}
-    }finally{clearTimeout(timeout);requestController=null;inFlight=false;grid.setAttribute("aria-busy","false");}
+      if(!active||pollGeneration!==generation)return;
+      var results={},statuses={},failures=0;
+      settled.forEach(function(item){
+        if(!item.error){lastResults[item.name]=item.data;results[item.name]=item.data;statuses[item.name]={state:"ok"};}
+        else{failures++;if(lastResults[item.name]){results[item.name]=lastResults[item.name];statuses[item.name]={state:"stale",message:"Previous value retained"};}
+          else{statuses[item.name]={state:"error",message:item.error.name==="AbortError"?"Request timed out":"Request failed"};}}
+      });
+      render(results,statuses);
+      var receivedAt=new Date();
+      setState(failures===0?"Connected · all read-only snapshots refreshed · browser received at "+receivedAt.toLocaleString()+" (source timestamps not supplied).":"Partially degraded · "+failures+" of "+endpoints.length+" endpoints failed; unaffected snapshots remain available. Failed cards identify stale or unavailable values.");
+    }finally{
+      clearTimeout(timeout);
+      if(pollGeneration===generation){requestController=null;inFlight=false;grid.setAttribute("aria-busy","false");}
+    }
   }
   function stop(clear){
-    active=false;if(timer){clearInterval(timer);timer=null;}
-    if(requestController)requestController.abort();
+    active=false;generation++;lastResults={};inFlight=false;if(timer){clearInterval(timer);timer=null;}
+    if(requestController)requestController.abort();requestController=null;
     grid.setAttribute("aria-busy","false");
     token="";base="";tokenInput.value="";refresh.disabled=true;disconnect.disabled=true;connect.disabled=false;
-    if(clear){render({});setState("Disconnected. Credentials cleared from memory.");}
+    if(clear){render({},{});setState("Disconnected. Credentials and retained snapshots cleared from memory.");}
   }
   connect.addEventListener("click",function(){
     try{base=safeBase(baseInput.value.trim());token=tokenInput.value.trim();tokenInput.value="";if(!token)throw new Error("Enter the bearer token.");}
