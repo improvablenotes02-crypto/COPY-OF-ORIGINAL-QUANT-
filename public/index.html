@@ -178,8 +178,14 @@
       return report.total_trades===undefined?"Snapshot available":String(report.total_trades)+" closed trades";
     }
     if(name==="positions")return String(positionSymbolCount(data))+" symbols with open positions";
-    if(name==="account")return data.sum_equity===undefined?"Snapshot available":"Equity "+String(data.sum_equity);
-    if(name==="risk")return data.portfolio?"Portfolio snapshot available":"Per-symbol risk snapshot";
+    if(name==="account"){
+      if(data.sum_equity===undefined&&data.sum_balance===undefined)return "Account snapshot available";
+      return "Equity "+String(data.sum_equity===undefined?"Unavailable":data.sum_equity)+" · Balance "+String(data.sum_balance===undefined?"Unavailable":data.sum_balance);
+    }
+    if(name==="risk"){
+      var symbolCount=data.per_symbol&&typeof data.per_symbol==="object"?Object.keys(data.per_symbol).length:0;
+      return (data.portfolio?"Shared portfolio risk":"Shared portfolio risk unavailable")+" · "+symbolCount+" symbol risk records";
+    }
     return "Snapshot available";
   }
   function render(results){
