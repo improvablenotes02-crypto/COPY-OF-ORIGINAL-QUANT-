@@ -85,3 +85,15 @@ class CaptureEndpointResolutionTests(unittest.TestCase):
             with self.subTest(suffix=suffix):
                 with self.assertRaises(ValueError):
                     resolve_capture_endpoint("production", self.PRODUCTION + suffix)
+
+    def test_malformed_authorities_and_ports_fail_closed(self):
+        malformed_endpoints = (
+            "wss://public-socket.india.delta.exchange:not-a-port",
+            "wss://public-socket.india.delta.exchange:65536",
+            "wss://[2001:db8::1",
+            "wss://public-socket.india.delta.exchange:",
+        )
+        for endpoint in malformed_endpoints:
+            with self.subTest(endpoint=endpoint):
+                with self.assertRaises(ValueError):
+                    resolve_capture_endpoint("production", endpoint)
