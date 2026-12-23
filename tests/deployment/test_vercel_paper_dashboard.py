@@ -45,6 +45,25 @@ class VercelPaperDashboardTests(unittest.TestCase):
         ):
             self.assertIn(marker, page)
 
+    def test_data_policy_never_presents_unverified_or_stale_values(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'href="#data-policy"',
+            'id="data-policy"',
+            'aria-labelledby="data-policy-title"',
+            'class="policy-grid"',
+            "Source state",
+            "Not configured",
+            "Last successful snapshot",
+            "None received",
+            "Freshness",
+            "Unknown",
+            "Suppress values; never label cached data as current",
+            'role="region" aria-label="Operational readiness table" tabindex="0"',
+            "min-width:620px",
+        ):
+            self.assertIn(marker, page)
+
     def test_static_dashboard_is_explicitly_read_only_and_fail_closed(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
