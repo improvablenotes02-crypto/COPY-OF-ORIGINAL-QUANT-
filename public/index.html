@@ -130,7 +130,7 @@
     <div id="api-snapshot" class="snapshot-grid" aria-live="polite">
       <div><strong>Runtime</strong><span>Unavailable</span></div><div><strong>Feed health</strong><span>Unavailable</span></div><div><strong>Universe</strong><span>Unavailable</span></div><div><strong>Subscriptions</strong><span>Unavailable</span></div><div><strong>Performance</strong><span>Unavailable</span></div><div><strong>Open positions</strong><span>Unavailable</span></div>
     </div>
-    <p class="section-intro">Snapshot labels are returned by the authenticated backend. A successful HTTP response is not a production-readiness verdict. This panel is read-only and cannot start, stop, or modify the runtime.</p>
+    <p class="section-intro">Snapshot labels are returned by the authenticated backend. The connection status reports browser receipt time only; it is not a source-generated timestamp or proof of data freshness. A successful HTTP response is not a production-readiness verdict. This panel is read-only and cannot start, stop, or modify the runtime.</p>
   </section>
   <footer class="foot">QuantEngine · Read-only status surface · No order-entry controls · Metrics remain unavailable until a trusted runtime connection is established.</footer>
 </main>
@@ -207,7 +207,7 @@
         return [name,data];
       }));
       settled.forEach(function(pair){results[pair[0]]=pair[1];});
-      if(active){render(results);setState("Connected · authenticated read-only snapshots · refreshed "+new Date().toLocaleTimeString());}
+      if(active){render(results);var receivedAt=new Date();setState("Connected · authenticated read-only snapshots · browser received at "+receivedAt.toLocaleString()+" (source timestamp not supplied by API).");}
     }catch(error){
       if(active){render({});setState("Connection degraded · "+(error.name==="AbortError"?"request timed out after 12 seconds":error.message)+" · snapshot values cleared to avoid stale display.");}
     }finally{clearTimeout(timeout);requestController=null;inFlight=false;grid.setAttribute("aria-busy","false");}

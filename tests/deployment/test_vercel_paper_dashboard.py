@@ -249,6 +249,12 @@ class VercelPaperDashboardTests(unittest.TestCase):
         ):
             self.assertIn(marker, page)
 
+    def test_runtime_receipt_time_is_labeled_as_browser_observed_not_source_time(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn("browser received at", page)
+        self.assertIn("source timestamp not supplied by API", page)
+        self.assertIn("not a source-generated timestamp or proof of data freshness", page)
+
     def test_runtime_connection_is_authenticated_read_only_and_memory_only(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
