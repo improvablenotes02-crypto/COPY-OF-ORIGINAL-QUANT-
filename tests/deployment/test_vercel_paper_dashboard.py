@@ -206,6 +206,12 @@ class VercelPaperDashboardTests(unittest.TestCase):
         ):
             self.assertIn(marker, page)
 
+    def test_snapshot_grid_announces_busy_state_accessibly(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('id="api-snapshot" class="snapshot-grid" aria-live="polite"', page)
+        self.assertIn('grid.setAttribute("aria-busy","true")', page)
+        self.assertIn('grid.setAttribute("aria-busy","false")', page)
+
     def test_snapshot_polling_has_timeout_cancellation_and_shape_validation(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
