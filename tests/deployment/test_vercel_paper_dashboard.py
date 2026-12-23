@@ -196,8 +196,8 @@ class VercelPaperDashboardTests(unittest.TestCase):
     def test_live_snapshot_cards_follow_backend_shapes_and_clear_stale_values(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
-            'function positionCount(snapshot)',
-            'item.open_trades.length',
+            'function positionSymbolCount(snapshot)',
+            'hasOpenTrades=Array.isArray(item.open_trades)&&item.open_trades.length>0',
             'data.lifecycle_state',
             'feed.fresh===true',
             'report.total_trades',
@@ -205,6 +205,13 @@ class VercelPaperDashboardTests(unittest.TestCase):
             'snapshot values cleared to avoid stale display',
         ):
             self.assertIn(marker, page)
+
+    def test_positions_summary_counts_symbols_without_double_counting_trade_records(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('function positionSymbolCount(snapshot)', page)
+        self.assertIn('item.current_trade||hasOpenTrades?1:0', page)
+        self.assertIn('symbols with open positions', page)
+        self.assertNotIn('positionCount(data)', page)
 
     def test_snapshot_grid_announces_busy_state_accessibly(self):
         page = (ROOT / "public" / "index.html").read_text()
