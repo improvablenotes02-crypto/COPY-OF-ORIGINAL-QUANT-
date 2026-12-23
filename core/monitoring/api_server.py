@@ -41,6 +41,7 @@ Stdlib only: http.server, json, hmac, threading, dataclasses.
 
 import hmac
 import json
+import math
 import os
 import threading
 import time
