@@ -11,6 +11,21 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIsNone(config["framework"])
         self.assertEqual(config["outputDirectory"], "public")
 
+
+    def test_dashboard_has_accessible_navigation_and_keyboard_focus(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'class="skip" href="#content"',
+            '<header class="top"',
+            '<nav class="nav" aria-label="Dashboard sections"',
+            'aria-live="polite"',
+            'aria-labelledby="safeguards-title"',
+            '<footer class="foot"',
+            ':focus-visible',
+            'prefers-reduced-motion:reduce',
+        ):
+            self.assertIn(marker, page)
+
     def test_static_dashboard_is_explicitly_read_only_and_fail_closed(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
