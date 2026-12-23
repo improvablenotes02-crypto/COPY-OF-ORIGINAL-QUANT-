@@ -206,6 +206,13 @@ class VercelPaperDashboardTests(unittest.TestCase):
         ):
             self.assertIn(marker, page)
 
+    def test_account_and_risk_cards_use_backend_snapshot_fields(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('data.sum_equity', page)
+        self.assertIn('data.sum_balance', page)
+        self.assertIn('data.per_symbol', page)
+        self.assertIn('symbol risk records', page)
+
     def test_positions_summary_counts_symbols_without_double_counting_trade_records(self):
         page = (ROOT / "public" / "index.html").read_text()
         self.assertIn('function positionSymbolCount(snapshot)', page)
