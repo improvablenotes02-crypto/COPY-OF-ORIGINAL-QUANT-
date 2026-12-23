@@ -163,10 +163,18 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn(".gate-list", page)
         self.assertIn(".skip,.nav{display:none!important}", page)
 
-    def test_static_page_has_no_browser_runtime_or_credential_inputs(self):
+    def test_dashboard_runtime_client_is_read_only_and_does_not_persist_credentials(self):
         page = (ROOT / "public" / "index.html").read_text().lower()
-        for marker in ("<script", "<form", "fetch(", "localstorage", "sessionstorage", 'type="password"'):
-            self.assertNotIn(marker, page)
+        self.assertIn("<script", page)
+        self.assertIn('type="password"', page)
+        self.assertIn('authorization', page)
+        self.assertIn('credentials:"omit"', page)
+        self.assertIn('cache:"no-store"', page)
+        self.assertNotIn("localstorage", page)
+        self.assertNotIn("sessionstorage", page)
+        self.assertNotIn('fetch(base+"/control"', page)
+        self.assertNotIn('fetch(base+"/risk-policy"', page)
+        self.assertNotIn("exchange-api-key", page)
 
     def test_static_dashboard_is_explicitly_read_only_and_fail_closed(self):
         page = (ROOT / "public" / "index.html").read_text()
@@ -181,7 +189,7 @@ class VercelPaperDashboardTests(unittest.TestCase):
             "No order-entry controls",
         ):
             self.assertIn(marker, page)
-        self.assertNotIn('type="password"', page.lower())
+        self.assertNotIn("exchange-api-key", page.lower())
         self.assertNotIn("exchange-api-key", page.lower())
 
 
