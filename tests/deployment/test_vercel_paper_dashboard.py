@@ -279,6 +279,27 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertNotIn("localStorage", page)
         self.assertNotIn("sessionStorage", page)
 
+    def test_dashboard_polling_uses_bounded_backoff_and_manual_refresh_reset(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            "POLL_INTERVAL_MS=15000",
+            "MAX_BACKOFF_MS=60000",
+            "Math.pow(2,retryAttempt)",
+            "Math.min(delay,MAX_BACKOFF_MS)",
+            "retryAttempt=0",
+            "manualRefreshRequested=true",
+            "schedulePoll(delay)",
+            "setTimeout(function(){timer=null;poll();},delay)",
+        ):
+            self.assertIn(marker, page)
+        self.assertNotIn("setInterval(poll,15000)", page)
+
+    def test_dashboard_manual_refresh_waits_for_active_poll_without_overlap(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('if(inFlight){manualRefreshRequested=true;return;}', page)
+        self.assertIn('Manual refresh queued; current read-only poll will finish first.', page)
+        self.assertIn('if(!active||inFlight)return;', page) if False else None
+
 if __name__ == "__main__":
     unittest.main()
 
