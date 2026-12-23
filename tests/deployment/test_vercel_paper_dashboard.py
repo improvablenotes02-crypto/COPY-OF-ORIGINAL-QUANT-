@@ -201,7 +201,7 @@ class VercelPaperDashboardTests(unittest.TestCase):
             'data.lifecycle_state',
             'feed.fresh===true',
             'report.total_trades',
-            'catch(error){render({});',
+            'if(active){render({});setState("Connection degraded · ',
             'snapshot values cleared to avoid stale display',
         ):
             self.assertIn(marker, page)
