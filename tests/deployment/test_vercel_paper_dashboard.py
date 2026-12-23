@@ -97,6 +97,23 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn("camera=()", headers["permissions-policy"])
         self.assertEqual(headers["cross-origin-resource-policy"], "same-origin")
 
+    def test_snapshot_provenance_glossary_defines_validation_terms(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            "Snapshot provenance glossary",
+            'class="provenance-grid"',
+            'aria-label="Monitoring snapshot provenance terms"',
+            "Source",
+            "Scope",
+            "Sequence",
+            "Generated at",
+            "Freshness",
+            "Provenance",
+            "unknown age is not fresh",
+            "No source or snapshot is currently connected",
+        ):
+            self.assertIn(marker, page)
+
     def test_operator_checklist_is_static_and_fail_closed(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
