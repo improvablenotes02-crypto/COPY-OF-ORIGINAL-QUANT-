@@ -64,6 +64,21 @@ class VercelPaperDashboardTests(unittest.TestCase):
         ):
             self.assertIn(marker, page)
 
+    def test_vercel_applies_strict_static_dashboard_security_headers(self):
+        config = json.loads((ROOT / "vercel.json").read_text())
+        self.assertEqual(len(config["headers"]), 1)
+        rule = config["headers"][0]
+        self.assertEqual(rule["source"], "/(.*)")
+        headers = {item["key"].lower(): item["value"] for item in rule["headers"]}
+        self.assertIn("default-src 'none'", headers["content-security-policy"])
+        self.assertIn("frame-ancestors 'none'", headers["content-security-policy"])
+        self.assertIn("object-src 'none'", headers["content-security-policy"])
+        self.assertEqual(headers["x-content-type-options"], "nosniff")
+        self.assertEqual(headers["x-frame-options"], "DENY")
+        self.assertEqual(headers["referrer-policy"], "no-referrer")
+        self.assertIn("camera=()", headers["permissions-policy"])
+        self.assertEqual(headers["cross-origin-resource-policy"], "same-origin")
+
     def test_static_dashboard_is_explicitly_read_only_and_fail_closed(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
