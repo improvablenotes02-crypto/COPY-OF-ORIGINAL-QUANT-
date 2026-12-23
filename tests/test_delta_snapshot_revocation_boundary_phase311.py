@@ -114,7 +114,16 @@ def test_subject_change_during_positions_read_rejects_entire_account_snapshot():
             api_key="owner-key",
             api_secret="owner-secret",
         )
-        repository.bind_provider_identity("tenant-owner", account.account_id, "12345")
+        current = repository.get("tenant-owner", account.account_id)
+        assert current is not None
+        repository.bind_provider_identity(
+            "tenant-owner",
+            account.account_id,
+            "12345",
+            expected_generation=current.credential_generation,
+            expected_updated_at_ns=current.updated_at_ns,
+            authorization_check=lambda: identity.authorize_tenant("tenant-owner"),
+        )
         session = registry.open_read_only_session(
             tenant_id="tenant-owner", account_id=account.account_id
         )

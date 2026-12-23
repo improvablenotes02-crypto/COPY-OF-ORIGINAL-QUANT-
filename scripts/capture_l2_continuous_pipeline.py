@@ -79,6 +79,8 @@ def resolve_capture_endpoint(environment: str, endpoint_override: Optional[str] 
         or parsed.username is not None
         or parsed.password is not None
         or parsed.port not in (None, 443)
+        or parsed.netloc.endswith(":")
+        or parsed.path not in ("", "/")
         or parsed.query
         or parsed.fragment
     ):

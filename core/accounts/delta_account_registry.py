@@ -1461,7 +1461,17 @@ class DeltaAccountRegistry:
             tenant_id=tenant, account_id=account
         )
         try:
-            provider_id = session.verify_provider_identity()
+            try:
+                provider_id = session.verify_provider_identity()
+            except CredentialVaultError:
+                # A concurrent deletion revokes the in-flight session. Preserve
+                # the not-found contract while keeping other authorization
+                # changes fail-closed for accounts that still exist.
+                if self._repository.get(tenant, account) is None:
+                    raise AccountNotFoundError(
+                        "Delta account not found for tenant"
+                    ) from None
+                raise
             if (
                 not isinstance(provider_id, str)
                 or not provider_id.isdigit()
