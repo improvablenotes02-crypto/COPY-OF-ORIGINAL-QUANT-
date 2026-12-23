@@ -22,6 +22,7 @@ class VercelPaperDashboardTests(unittest.TestCase):
             '<footer class="foot"',
             ':focus-visible',
             'prefers-reduced-motion:reduce',
+            '</footer>',
         ):
             self.assertIn(marker, page)
 
