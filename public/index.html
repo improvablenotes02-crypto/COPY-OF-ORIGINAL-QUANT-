@@ -188,7 +188,7 @@
     specs.forEach(function(item){var card=document.createElement("div"),title=document.createElement("strong"),val=document.createElement("span");title.textContent=item[0];val.textContent=displaySnapshot(item[1],results);card.append(title,val);grid.append(card);});
   }
   async function poll(){
-    if(!active||inFlight)return; inFlight=true;
+    if(!active||inFlight)return; inFlight=true;grid.setAttribute("aria-busy","true");
     requestController=new AbortController();
     var timeout=setTimeout(function(){if(requestController)requestController.abort();},12000);
     try{
@@ -204,11 +204,12 @@
       if(active){render(results);setState("Connected · authenticated read-only snapshots · refreshed "+new Date().toLocaleTimeString());}
     }catch(error){
       if(active){render({});setState("Connection degraded · "+(error.name==="AbortError"?"request timed out after 12 seconds":error.message)+" · snapshot values cleared to avoid stale display.");}
-    }finally{clearTimeout(timeout);requestController=null;inFlight=false;}
+    }finally{clearTimeout(timeout);requestController=null;inFlight=false;grid.setAttribute("aria-busy","false");}
   }
   function stop(clear){
     active=false;if(timer){clearInterval(timer);timer=null;}
     if(requestController)requestController.abort();
+    grid.setAttribute("aria-busy","false");
     token="";base="";tokenInput.value="";refresh.disabled=true;disconnect.disabled=true;connect.disabled=false;
     if(clear){render({});setState("Disconnected. Credentials cleared from memory.");}
   }
