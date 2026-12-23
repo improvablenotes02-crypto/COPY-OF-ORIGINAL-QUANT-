@@ -45,6 +45,24 @@ class VercelPaperDashboardTests(unittest.TestCase):
         ):
             self.assertIn(marker, page)
 
+    def test_status_guide_explains_labels_without_claiming_live_health(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'href="#status-guide"',
+            'id="status-guide"',
+            'aria-labelledby="status-guide-title"',
+            '<details class="status-guide">',
+            '<summary>Understand dashboard status labels</summary>',
+            "Unavailable",
+            "Disconnected",
+            "Unknown",
+            "Disabled",
+            "Text labels always carry the meaning; color is supplementary",
+            "not a live service probe",
+            "does not mean the system is production-ready",
+        ):
+            self.assertIn(marker, page)
+
     def test_data_policy_never_presents_unverified_or_stale_values(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
