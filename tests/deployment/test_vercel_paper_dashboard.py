@@ -206,6 +206,11 @@ class VercelPaperDashboardTests(unittest.TestCase):
         ):
             self.assertIn(marker, page)
 
+    def test_bearer_token_is_removed_from_input_immediately_after_capture(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('token=tokenInput.value.trim();tokenInput.value=""', page)
+        self.assertIn('token="";base="";tokenInput.value=""', page)
+
     def test_account_and_risk_cards_use_backend_snapshot_fields(self):
         page = (ROOT / "public" / "index.html").read_text()
         self.assertIn('data.sum_equity', page)
