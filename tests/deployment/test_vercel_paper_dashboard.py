@@ -300,7 +300,7 @@ if __name__ == "__main__":
             'className="snapshot-card "+status.state',
             "Updated this poll",
             "Stale · last success retained in this connection",
-            "Unavailable · "+status.message,
+            'Unavailable · '+status.message,
             ".snapshot-card.error",
             ".snapshot-card.stale",
         ):
