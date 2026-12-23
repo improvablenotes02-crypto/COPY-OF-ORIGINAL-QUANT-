@@ -206,6 +206,12 @@ class VercelPaperDashboardTests(unittest.TestCase):
         ):
             self.assertIn(marker, page)
 
+    def test_universe_card_includes_mode_and_timeframe_context(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('data.eligible_count', page)
+        self.assertIn('data.mode||"mode unknown"', page)
+        self.assertIn('data.timeframe||"timeframe unknown"', page)
+
     def test_bearer_token_is_removed_from_input_immediately_after_capture(self):
         page = (ROOT / "public" / "index.html").read_text()
         self.assertIn('token=tokenInput.value.trim();tokenInput.value=""', page)
