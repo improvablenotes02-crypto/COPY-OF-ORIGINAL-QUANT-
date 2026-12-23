@@ -185,5 +185,25 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertNotIn("exchange-api-key", page.lower())
 
 
+    def test_runtime_connection_is_authenticated_read_only_and_memory_only(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'id="runtime-connection"',
+            'id="api-base"',
+            'id="api-token"',
+            'id="connect-api"',
+            'id="refresh-api"',
+            'id="disconnect-api"',
+            'Authorization',
+            'credentials:"omit"',
+            'cache:"no-store"',
+            'setInterval(poll,15000)',
+            'window.addEventListener("pagehide"',
+            'authenticated read-only snapshots',
+        ):
+            self.assertIn(marker, page)
+        self.assertNotIn("localStorage", page)
+        self.assertNotIn("sessionStorage", page)
+
 if __name__ == "__main__":
     unittest.main()
