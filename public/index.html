@@ -220,7 +220,7 @@
     if(clear){render({});setState("Disconnected. Credentials cleared from memory.");}
   }
   connect.addEventListener("click",function(){
-    try{base=safeBase(baseInput.value.trim());token=tokenInput.value.trim();if(!token)throw new Error("Enter the bearer token.");}
+    try{base=safeBase(baseInput.value.trim());token=tokenInput.value.trim();tokenInput.value="";if(!token)throw new Error("Enter the bearer token.");}
     catch(error){setState(error.message);return;}
     active=true;connect.disabled=true;refresh.disabled=false;disconnect.disabled=false;
     setState("Connecting to authenticated monitoring API…");poll();
