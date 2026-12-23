@@ -461,3 +461,26 @@ class TestRiskPolicyApi(ApiServerTestCase):
                 manager.reset_instrument(key)
             for key, values in before["instruments"].items():
                 manager.set_instrument(key, values)
+
+
+class TestJsonSafeNonFinite(unittest.TestCase):
+    def test_non_finite_floats_are_normalized_to_null(self):
+        from core.monitoring.api_server import _json_safe
+
+        self.assertIsNone(_json_safe(float("nan")))
+        self.assertIsNone(_json_safe(float("inf")))
+        self.assertIsNone(_json_safe(float("-inf")))
+
+    def test_finite_floats_are_preserved(self):
+        from core.monitoring.api_server import _json_safe
+
+        self.assertEqual(_json_safe(1.25), 1.25)
+        self.assertEqual(_json_safe(-0.5), -0.5)
+
+    def test_nested_non_finite_floats_are_normalized(self):
+        from core.monitoring.api_server import _json_safe
+
+        self.assertEqual(
+            _json_safe({"values": [float("nan"), float("inf"), 2.0]}),
+            {"values": [None, None, 2.0]},
+        )
