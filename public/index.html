@@ -118,7 +118,7 @@
 
   <section class="section" id="runtime-connection" aria-labelledby="runtime-connection-title">
     <h2 id="runtime-connection-title">Live backend connection</h2>
-    <p class="section-intro">Optional authenticated, read-only connection to the QuantEngine monitoring API. The page never stores credentials or sends control, risk-policy, or order-writing requests. Use a trusted HTTPS endpoint or same-origin reverse proxy; the backend remains the source of truth.</p>
+    <p class="section-intro">Optional authenticated read-only snapshots connection to the QuantEngine monitoring API. The page never stores credentials or sends control, risk-policy, or order-writing requests. Use a trusted HTTPS endpoint or same-origin reverse proxy; the backend remains the source of truth.</p>
     <div class="connection-form">
       <label for="api-base">Monitoring API base URL</label>
       <input id="api-base" type="url" inputmode="url" placeholder="https://monitor.example.com" autocomplete="url">
@@ -130,7 +130,7 @@
     <div id="api-snapshot" class="snapshot-grid" aria-live="polite">
       <div><strong>Runtime</strong><span>Unavailable</span></div><div><strong>Feed health</strong><span>Unavailable</span></div><div><strong>Universe</strong><span>Unavailable</span></div><div><strong>Subscriptions</strong><span>Unavailable</span></div><div><strong>Performance</strong><span>Unavailable</span></div><div><strong>Open positions</strong><span>Unavailable</span></div>
     </div>
-    <p class="section-intro">Snapshot labels are returned by the authenticated backend. The connection status reports browser receipt time only; it is not a source-generated timestamp or proof of data freshness. A successful HTTP response is not a production-readiness verdict. This panel is read-only and cannot start, stop, or modify the runtime.</p>
+    <p class="section-intro">Snapshot labels are returned by the authenticated backend. The connection status reports browser receipt time only; it is not a source-generated timestamp or proof of data freshness; source timestamp not supplied by API. A successful HTTP response is not a production-readiness verdict. This panel is read-only and cannot start, stop, or modify the runtime.</p>
   </section>
   <footer class="foot">QuantEngine · Read-only status surface · No order-entry controls · Metrics remain unavailable until a trusted runtime connection is established.</footer>
 </main>
@@ -207,10 +207,10 @@
     try{
       var settled=await Promise.all(endpoints.map(async function(name){
         try{
-          var response=await fetch(base+"/"+name,{method:"GET",headers:{"Authorization":"Bearer "+token,"Accept":"application/json"},cache:"no-store",credentials:"omit",signal:controller.signal});
+          var response=await fetch(base+"/"+name,{method:"GET",headers:{"Authorization":"Bearer "+token,"Accept":"application/json"},cache:"no-store",credentials:"omit",signal:requestController.signal});
           if(!response.ok)throw new Error("HTTP "+response.status);
           var data=await response.json();
-          if(!data||typeof data!=="object"||Array.isArray(data))throw new Error("Invalid snapshot shape");
+          if(!data||typeof data!=="object"||Array.isArray(data))throw new Error("Endpoint returned an invalid snapshot.");
           return {name:name,data:data};
         }catch(error){return {name:name,error:error};}
       }));
@@ -219,7 +219,7 @@
       settled.forEach(function(item){
         if(!item.error){lastResults[item.name]=item.data;results[item.name]=item.data;statuses[item.name]={state:"ok"};}
         else{failures++;if(lastResults[item.name]){results[item.name]=lastResults[item.name];statuses[item.name]={state:"stale",message:"Previous value retained"};}
-          else{statuses[item.name]={state:"error",message:item.error.name==="AbortError"?"Request timed out":"Request failed"};}}
+          else{statuses[item.name]={state:"error",message:item.error.name==="AbortError"?"Request timed out after 12 seconds":"Request failed"};}}
       });
       render(results,statuses);
       var receivedAt=new Date();

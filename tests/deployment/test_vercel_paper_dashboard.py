@@ -193,7 +193,7 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertNotIn("exchange-api-key", page.lower())
 
 
-    def test_live_snapshot_cards_follow_backend_shapes_and_clear_stale_values(self):
+    def test_live_snapshot_cards_follow_backend_shapes_and_preserve_explicit_stale_state(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
             'function positionSymbolCount(snapshot)',
@@ -201,8 +201,12 @@ class VercelPaperDashboardTests(unittest.TestCase):
             'data.lifecycle_state',
             'feed.fresh===true',
             'report.total_trades',
-            'if(active){render({});setState("Connection degraded · ',
-            'snapshot values cleared to avoid stale display',
+            'state:"stale"',
+            'state:"error"',
+            'Partially degraded',
+            'unaffected snapshots remain available',
+            'lastResults={}',
+            'generation++',
         ):
             self.assertIn(marker, page)
 
