@@ -156,17 +156,36 @@
     if(typeof cur==="object")return JSON.stringify(cur);
     return String(cur);
   }
+  function positionCount(snapshot){
+    if(!snapshot||typeof snapshot!=="object")return "Unavailable";
+    return Object.keys(snapshot).reduce(function(total,symbol){
+      var item=snapshot[symbol]||{};
+      if(Array.isArray(item.open_trades))return total+item.open_trades.length;
+      return total+(item.current_trade?1:0);
+    },0);
+  }
+  function displaySnapshot(name,results){
+    var data=results[name];
+    if(!data)return "Unavailable";
+    if(name==="health"){
+      var feed=data.data_feed||{};
+      return String(data.lifecycle_state||"Unknown")+" · "+(feed.fresh===true?"feed fresh":feed.fresh===false?"feed degraded":"feed unknown");
+    }
+    if(name==="universe")return String(data.eligible_count===undefined?"Unavailable":data.eligible_count)+" eligible";
+    if(name==="subscriptions")return (data.enabled?"Enabled":"Disabled")+" · "+(Array.isArray(data.symbols)?data.symbols.length:0)+" symbols";
+    if(name==="performance"){
+      var report=data.aggregate||{};
+      return report.total_trades===undefined?"Snapshot available":String(report.total_trades)+" closed trades";
+    }
+    if(name==="positions")return String(positionCount(data))+" open positions";
+    if(name==="account")return data.sum_equity===undefined?"Snapshot available":"Equity "+String(data.sum_equity);
+    if(name==="risk")return data.portfolio?"Portfolio snapshot available":"Per-symbol risk snapshot";
+    return "Snapshot available";
+  }
   function render(results){
-    var specs=[
-      ["Runtime",results.health,["lifecycle_state"]],
-      ["Feed health",results.health,["data_feed","fresh"]],
-      ["Universe",results.universe,["eligible_count"]],
-      ["Subscriptions",results.subscriptions,["enabled"]],
-      ["Performance",results.performance,["aggregate","total_trades"]],
-      ["Open positions",results.positions,["count"]]
-    ];
+    var specs=[["Runtime","health"],["Universe","universe"],["Subscriptions","subscriptions"],["Performance","performance"],["Open positions","positions"],["Account","account"],["Risk","risk"]];
     grid.replaceChildren();
-    specs.forEach(function(item){var card=document.createElement("div"),title=document.createElement("strong"),val=document.createElement("span");title.textContent=item[0];val.textContent=item[1]?value(item[1],item[2]):"Unavailable";card.append(title,val);grid.append(card);});
+    specs.forEach(function(item){var card=document.createElement("div"),title=document.createElement("strong"),val=document.createElement("span");title.textContent=item[0];val.textContent=displaySnapshot(item[1],results);card.append(title,val);grid.append(card);});
   }
   async function poll(){
     if(!active||inFlight)return; inFlight=true;
@@ -179,7 +198,7 @@
       }));
       settled.forEach(function(pair){results[pair[0]]=pair[1];});
       render(results);setState("Connected · authenticated read-only snapshots · refreshed "+new Date().toLocaleTimeString());
-    }catch(error){setState("Connection degraded · "+error.message+" · previous values are not refreshed.");}
+    }catch(error){render({});setState("Connection degraded · "+error.message+" · snapshot values cleared to avoid stale display.");}
     finally{inFlight=false;}
   }
   function stop(clear){
