@@ -193,6 +193,19 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertNotIn("exchange-api-key", page.lower())
 
 
+    def test_live_snapshot_cards_follow_backend_shapes_and_clear_stale_values(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'function positionCount(snapshot)',
+            'item.open_trades.length',
+            'data.lifecycle_state',
+            'feed.fresh===true',
+            'report.total_trades',
+            'catch(error){render({});',
+            'snapshot values cleared to avoid stale display',
+        ):
+            self.assertIn(marker, page)
+
     def test_runtime_connection_is_authenticated_read_only_and_memory_only(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
