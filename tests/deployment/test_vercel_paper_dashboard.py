@@ -79,6 +79,36 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn("camera=()", headers["permissions-policy"])
         self.assertEqual(headers["cross-origin-resource-policy"], "same-origin")
 
+    def test_operator_checklist_is_static_and_fail_closed(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'href="#operator-checklist"',
+            'id="operator-checklist"',
+            'aria-labelledby="operator-checklist-title"',
+            "Static handoff guidance only",
+            "Trusted monitoring gateway",
+            "Verified operator identity",
+            "Tenant and scope authorization",
+            "Validated snapshot provenance",
+            "Freshness and degraded-state handling",
+            "Exchange order permissions",
+            "No snapshot received",
+            "Disabled",
+            "does not certify deployment",
+        ):
+            self.assertIn(marker, page)
+
+    def test_dashboard_has_print_friendly_operator_view(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn("@media print", page)
+        self.assertIn(".gate-list", page)
+        self.assertIn(".skip,.nav{display:none!important}", page)
+
+    def test_static_page_has_no_browser_runtime_or_credential_inputs(self):
+        page = (ROOT / "public" / "index.html").read_text().lower()
+        for marker in ("<script", "<form", "fetch(", "localstorage", "sessionstorage", 'type="password"'):
+            self.assertNotIn(marker, page)
+
     def test_static_dashboard_is_explicitly_read_only_and_fail_closed(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
