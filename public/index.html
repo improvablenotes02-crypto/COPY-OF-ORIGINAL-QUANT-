@@ -156,12 +156,12 @@
     if(typeof cur==="object")return JSON.stringify(cur);
     return String(cur);
   }
-  function positionCount(snapshot){
+  function positionSymbolCount(snapshot){
     if(!snapshot||typeof snapshot!=="object")return "Unavailable";
     return Object.keys(snapshot).reduce(function(total,symbol){
       var item=snapshot[symbol]||{};
-      if(Array.isArray(item.open_trades))return total+item.open_trades.length;
-      return total+(item.current_trade?1:0);
+      var hasOpenTrades=Array.isArray(item.open_trades)&&item.open_trades.length>0;
+      return total+(item.current_trade||hasOpenTrades?1:0);
     },0);
   }
   function displaySnapshot(name,results){
@@ -177,7 +177,7 @@
       var report=data.aggregate||{};
       return report.total_trades===undefined?"Snapshot available":String(report.total_trades)+" closed trades";
     }
-    if(name==="positions")return String(positionCount(data))+" open positions";
+    if(name==="positions")return String(positionSymbolCount(data))+" symbols with open positions";
     if(name==="account")return data.sum_equity===undefined?"Snapshot available":"Equity "+String(data.sum_equity);
     if(name==="risk")return data.portfolio?"Portfolio snapshot available":"Per-symbol risk snapshot";
     return "Snapshot available";
