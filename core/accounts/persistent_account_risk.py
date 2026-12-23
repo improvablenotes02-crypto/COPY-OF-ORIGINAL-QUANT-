@@ -225,6 +225,17 @@ class SQLiteAccountRiskRepository:
             raise AccountRiskError("risk state is not safely JSON serializable") from exc
 
     @staticmethod
+    def _load_object(payload: str, label: str) -> dict:
+        """Decode one persisted JSON object, normalizing corruption failures."""
+        try:
+            value = json.loads(payload)
+        except (TypeError, ValueError, UnicodeDecodeError) as exc:
+            raise AccountRiskError(f"persisted {label} is not valid JSON") from exc
+        if not isinstance(value, dict):
+            raise AccountRiskError(f"persisted {label} must be a JSON object")
+        return value
+
+    @staticmethod
     def _key(scope: AccountRiskScope) -> tuple[str, str]:
         return scope.tenant_id, scope.account_id
 
@@ -325,16 +336,21 @@ class SQLiteAccountRiskRepository:
         if row is None:
             return None
         scope_data, profile_data, state_data, revision = row
-        stored_scope = AccountRiskScope(**json.loads(scope_data))
-        if stored_scope != scope:
-            raise AccountRiskError("persisted risk scope does not match requested account")
-        profile = AccountRiskProfile(**json.loads(profile_data))
-        state_values = json.loads(state_data)
-        if state_values.get("revision") != revision:
-            raise AccountRiskError("persisted risk state revision is inconsistent")
-        state = AccountRiskState(scope=stored_scope, **state_values)
-        self._validate_state(state, stored_scope)
-        return profile, state
+        try:
+            stored_scope = AccountRiskScope(**self._load_object(scope_data, "account scope"))
+            if stored_scope != scope:
+                raise AccountRiskError("persisted risk scope does not match requested account")
+            profile = AccountRiskProfile(**self._load_object(profile_data, "risk profile"))
+            state_values = self._load_object(state_data, "risk state")
+            if state_values.get("revision") != revision:
+                raise AccountRiskError("persisted risk state revision is inconsistent")
+            state = AccountRiskState(scope=stored_scope, **state_values)
+            self._validate_state(state, stored_scope)
+            return profile, state
+        except AccountRiskError:
+            raise
+        except (TypeError, ValueError, KeyError) as exc:
+            raise AccountRiskError("persisted account risk record is malformed") from exc
 
     def compare_and_swap_state(
         self, *, scope: AccountRiskScope, expected_revision: int,
@@ -713,12 +729,20 @@ class SQLiteAccountRiskRepository:
         tenant_id, account_id, payload = row
         if (tenant_id, account_id) != self._key(scope):
             raise AccountRiskError("reconciliation evidence scope mismatch")
-        data = json.loads(payload)
-        evidence_scope = AccountRiskScope(**data.pop("scope"))
-        evidence = AccountRiskReconciliationEvidence(scope=evidence_scope, **data)
-        if evidence.scope != scope or evidence.reservation_id != reservation_id.strip():
-            raise AccountRiskError("persisted reconciliation evidence identity mismatch")
-        return evidence
+        try:
+            data = self._load_object(payload, "reconciliation evidence")
+            evidence_scope_data = data.pop("scope")
+            if not isinstance(evidence_scope_data, dict):
+                raise AccountRiskError("persisted reconciliation evidence scope is malformed")
+            evidence_scope = AccountRiskScope(**evidence_scope_data)
+            evidence = AccountRiskReconciliationEvidence(scope=evidence_scope, **data)
+            if evidence.scope != scope or evidence.reservation_id != reservation_id.strip():
+                raise AccountRiskError("persisted reconciliation evidence identity mismatch")
+            return evidence
+        except AccountRiskError:
+            raise
+        except (TypeError, ValueError, KeyError) as exc:
+            raise AccountRiskError("persisted reconciliation evidence is malformed") from exc
 
     def close(self) -> None:
         with self._lock:
