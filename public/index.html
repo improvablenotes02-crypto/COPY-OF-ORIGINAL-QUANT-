@@ -171,7 +171,7 @@
       var feed=data.data_feed||{};
       return String(data.lifecycle_state||"Unknown")+" · "+(feed.fresh===true?"feed fresh":feed.fresh===false?"feed degraded":"feed unknown");
     }
-    if(name==="universe")return String(data.eligible_count===undefined?"Unavailable":data.eligible_count)+" eligible";
+    if(name==="universe")return String(data.eligible_count===undefined?"Unavailable":data.eligible_count)+" eligible · "+String(data.mode||"mode unknown")+" · "+String(data.timeframe||"timeframe unknown");
     if(name==="subscriptions")return (data.enabled?"Enabled":"Disabled")+" · "+(Array.isArray(data.symbols)?data.symbols.length:0)+" symbols";
     if(name==="performance"){
       var report=data.aggregate||{};
