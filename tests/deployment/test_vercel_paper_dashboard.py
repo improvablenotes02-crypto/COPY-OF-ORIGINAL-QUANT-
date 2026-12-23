@@ -163,10 +163,18 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn(".gate-list", page)
         self.assertIn(".skip,.nav{display:none!important}", page)
 
-    def test_static_page_has_no_browser_runtime_or_credential_inputs(self):
+    def test_dashboard_runtime_client_is_read_only_and_does_not_persist_credentials(self):
         page = (ROOT / "public" / "index.html").read_text().lower()
-        for marker in ("<script", "<form", "fetch(", "localstorage", "sessionstorage", 'type="password"'):
-            self.assertNotIn(marker, page)
+        self.assertIn("<script", page)
+        self.assertIn('type="password"', page)
+        self.assertIn('authorization', page)
+        self.assertIn('credentials:"omit"', page)
+        self.assertIn('cache:"no-store"', page)
+        self.assertNotIn("localstorage", page)
+        self.assertNotIn("sessionstorage", page)
+        self.assertNotIn('fetch(base+"/control"', page)
+        self.assertNotIn('fetch(base+"/risk-policy"', page)
+        self.assertNotIn("exchange-api-key", page)
 
     def test_static_dashboard_is_explicitly_read_only_and_fail_closed(self):
         page = (ROOT / "public" / "index.html").read_text()
@@ -181,9 +189,85 @@ class VercelPaperDashboardTests(unittest.TestCase):
             "No order-entry controls",
         ):
             self.assertIn(marker, page)
-        self.assertNotIn('type="password"', page.lower())
+        self.assertNotIn("exchange-api-key", page.lower())
         self.assertNotIn("exchange-api-key", page.lower())
 
+
+    def test_live_snapshot_cards_follow_backend_shapes_and_clear_stale_values(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'function positionSymbolCount(snapshot)',
+            'hasOpenTrades=Array.isArray(item.open_trades)&&item.open_trades.length>0',
+            'data.lifecycle_state',
+            'feed.fresh===true',
+            'report.total_trades',
+            'if(active){render({});setState("Connection degraded · ',
+            'snapshot values cleared to avoid stale display',
+        ):
+            self.assertIn(marker, page)
+
+    def test_universe_card_includes_mode_and_timeframe_context(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('data.eligible_count', page)
+        self.assertIn('data.mode||"mode unknown"', page)
+        self.assertIn('data.timeframe||"timeframe unknown"', page)
+
+    def test_bearer_token_is_removed_from_input_immediately_after_capture(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('token=tokenInput.value.trim();tokenInput.value=""', page)
+        self.assertIn('token="";base="";tokenInput.value=""', page)
+
+    def test_account_and_risk_cards_use_backend_snapshot_fields(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('data.sum_equity', page)
+        self.assertIn('data.sum_balance', page)
+        self.assertIn('data.per_symbol', page)
+        self.assertIn('symbol risk records', page)
+
+    def test_positions_summary_counts_symbols_without_double_counting_trade_records(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('function positionSymbolCount(snapshot)', page)
+        self.assertIn('item.current_trade||hasOpenTrades?1:0', page)
+        self.assertIn('symbols with open positions', page)
+        self.assertNotIn('positionCount(data)', page)
+
+    def test_snapshot_grid_announces_busy_state_accessibly(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('id="api-snapshot" class="snapshot-grid" aria-live="polite"', page)
+        self.assertIn('grid.setAttribute("aria-busy","true")', page)
+        self.assertIn('grid.setAttribute("aria-busy","false")', page)
+
+    def test_snapshot_polling_has_timeout_cancellation_and_shape_validation(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'new AbortController()',
+            '},12000)',
+            'signal:requestController.signal',
+            'returned an invalid snapshot.',
+            'if(requestController)requestController.abort()',
+            'request timed out after 12 seconds',
+        ):
+            self.assertIn(marker, page)
+
+    def test_runtime_connection_is_authenticated_read_only_and_memory_only(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'id="runtime-connection"',
+            'id="api-base"',
+            'id="api-token"',
+            'id="connect-api"',
+            'id="refresh-api"',
+            'id="disconnect-api"',
+            'Authorization',
+            'credentials:"omit"',
+            'cache:"no-store"',
+            'setInterval(poll,15000)',
+            'window.addEventListener("pagehide"',
+            'authenticated read-only snapshots',
+        ):
+            self.assertIn(marker, page)
+        self.assertNotIn("localStorage", page)
+        self.assertNotIn("sessionStorage", page)
 
 if __name__ == "__main__":
     unittest.main()
