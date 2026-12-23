@@ -208,7 +208,6 @@ def verify(root: Path, manifest_path: Path, strict: bool = False) -> list[str]:
     for rel, h in sorted(expected.items()):
         fp = root / rel
         if fp.exists() and digest(root, rel) != h:
-            print("ACTUAL_HASH", rel, digest(root, rel))
             problems.append("mismatch:" + rel)
     # Phase193B: strict verification is for release trees -- any credential-
     # bearing member (``.env``, ``*.pem``, ``*.key``, ...) present in the tree
