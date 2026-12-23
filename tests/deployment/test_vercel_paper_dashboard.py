@@ -45,6 +45,18 @@ class VercelPaperDashboardTests(unittest.TestCase):
         ):
             self.assertIn(marker, page)
 
+    def test_readiness_table_has_mobile_scroll_guidance_and_accessible_caption(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'class="table-scroll-hint"',
+            "scroll horizontally to read all table columns",
+            'class="sr-only"',
+            "Static operational readiness states and their meanings",
+            ".table-wrap:focus-visible",
+            "@media(max-width:640px){.table-scroll-hint{display:block}}",
+        ):
+            self.assertIn(marker, page)
+
     def test_status_guide_explains_labels_without_claiming_live_health(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
