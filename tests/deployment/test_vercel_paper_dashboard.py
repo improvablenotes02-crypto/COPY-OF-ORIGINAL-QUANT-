@@ -206,6 +206,18 @@ class VercelPaperDashboardTests(unittest.TestCase):
         ):
             self.assertIn(marker, page)
 
+    def test_snapshot_polling_has_timeout_cancellation_and_shape_validation(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'new AbortController()',
+            '},12000)',
+            'signal:requestController.signal',
+            'returned an invalid snapshot.',
+            'if(requestController)requestController.abort()',
+            'request timed out after 12 seconds',
+        ):
+            self.assertIn(marker, page)
+
     def test_runtime_connection_is_authenticated_read_only_and_memory_only(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
