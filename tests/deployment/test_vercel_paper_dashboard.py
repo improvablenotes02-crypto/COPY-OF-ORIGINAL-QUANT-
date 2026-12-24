@@ -272,7 +272,7 @@ class VercelPaperDashboardTests(unittest.TestCase):
             'credentials:"omit"',
             'cache:"no-store"',
             'POLL_INTERVAL_MS=15000',
-            'schedulePoll(POLL_INTERVAL_MS)',
+            'function schedulePoll(delay){',
             'window.addEventListener("pagehide"',
             'authenticated read-only snapshots',
         ):
