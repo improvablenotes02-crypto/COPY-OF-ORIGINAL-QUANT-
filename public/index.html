@@ -141,7 +141,17 @@
   var baseInput=document.getElementById("api-base"), tokenInput=document.getElementById("api-token");
   var state=document.getElementById("api-connection-state"), grid=document.getElementById("api-snapshot");
   var connect=document.getElementById("connect-api"), refresh=document.getElementById("refresh-api"), disconnect=document.getElementById("disconnect-api");
-  var token="", base="", timer=null, active=false, inFlight=false, requestController=null;
+  var token="", base="", timer=null, active=false, inFlight=false, requestController=null, retryAttempt=0, manualRefreshRequested=false;
+  var POLL_INTERVAL_MS=15000, MAX_BACKOFF_MS=60000;
+  function nextBackoffDelay(){
+    var delay=Math.min(POLL_INTERVAL_MS*Math.pow(2,retryAttempt),MAX_BACKOFF_MS);
+    retryAttempt=Math.min(retryAttempt+1,2);
+    return delay;
+  }
+  function schedulePoll(delay){
+    if(timer)clearTimeout(timer);
+    if(active)timer=setTimeout(function(){timer=null;poll();},delay);
+  }
   var endpoints=["health","universe","subscriptions","performance","positions","account","risk"];
   function safeBase(value){
     var u=new URL(value);
@@ -201,13 +211,15 @@
   }
   var lastResults={},generation=0;
   async function poll(){
-    if(!active||inFlight)return;inFlight=true;var pollGeneration=generation;grid.setAttribute("aria-busy","true");
+    if(!active)return;
+    if(inFlight){manualRefreshRequested=true;return;}
+    inFlight=true;var pollGeneration=generation,pollFailed=false;grid.setAttribute("aria-busy","true");
     var controller=new AbortController();requestController=controller;
     var timeout=setTimeout(function(){controller.abort();},12000);
     try{
       var settled=await Promise.all(endpoints.map(async function(name){
         try{
-          var response=await fetch(base+"/"+name,{method:"GET",headers:{"Authorization":"Bearer "+token,"Accept":"application/json"},cache:"no-store",credentials:"omit",signal:requestController.signal});
+          var response=await fetch(base+"/"+name,{method:"GET",headers:{"Authorization":"Bearer "+token,"Accept":"application/json"},cache:"no-store",credentials:"omit",signal:controller.signal});
           if(!response.ok)throw new Error("HTTP "+response.status);
           var data=await response.json();
           if(!data||typeof data!=="object"||Array.isArray(data))throw new Error("Endpoint returned an invalid snapshot.");
@@ -221,16 +233,24 @@
         else{failures++;if(lastResults[item.name]){results[item.name]=lastResults[item.name];statuses[item.name]={state:"stale",message:"Previous value retained"};}
           else{statuses[item.name]={state:"error",message:item.error.name==="AbortError"?"request timed out after 12 seconds":"request failed"};}}
       });
+      pollFailed=failures>0;
+      if(!pollFailed)retryAttempt=0;
       render(results,statuses);
       var receivedAt=new Date();
       setState(failures===0?"Connected · all read-only snapshots refreshed · browser received at "+receivedAt.toLocaleString()+" (source timestamps not supplied).":"Partially degraded · "+failures+" of "+endpoints.length+" endpoints failed; unaffected snapshots remain available. Failed cards identify stale or unavailable values.");
     }finally{
       clearTimeout(timeout);
-      if(pollGeneration===generation){requestController=null;inFlight=false;grid.setAttribute("aria-busy","false");}
+      if(pollGeneration===generation){
+        requestController=null;inFlight=false;grid.setAttribute("aria-busy","false");
+        if(active){
+          var delay=manualRefreshRequested?0:(pollFailed?nextBackoffDelay():POLL_INTERVAL_MS);
+          manualRefreshRequested=false;schedulePoll(delay);
+        }
+      }
     }
   }
   function stop(clear){
-    active=false;generation++;lastResults={};inFlight=false;if(timer){clearInterval(timer);timer=null;}
+    active=false;generation++;lastResults={};inFlight=false;retryAttempt=0;manualRefreshRequested=false;if(timer){clearTimeout(timer);timer=null;}
     if(requestController)requestController.abort();requestController=null;
     grid.setAttribute("aria-busy","false");
     token="";base="";tokenInput.value="";refresh.disabled=true;disconnect.disabled=true;connect.disabled=false;
@@ -239,11 +259,16 @@
   connect.addEventListener("click",function(){
     try{base=safeBase(baseInput.value.trim());token=tokenInput.value.trim();tokenInput.value="";if(!token)throw new Error("Enter the bearer token.");}
     catch(error){setState(error.message);return;}
-    active=true;connect.disabled=true;refresh.disabled=false;disconnect.disabled=false;
+    active=true;retryAttempt=0;manualRefreshRequested=false;connect.disabled=true;refresh.disabled=false;disconnect.disabled=false;
+    if(timer){clearTimeout(timer);timer=null;}
     setState("Connecting to authenticated monitoring API…");poll();
-    if(timer)clearInterval(timer);timer=setInterval(poll,15000);
   });
-  refresh.addEventListener("click",poll);
+  refresh.addEventListener("click",function(){
+    retryAttempt=0;
+    if(timer){clearTimeout(timer);timer=null;}
+    if(inFlight){manualRefreshRequested=true;setState("Manual refresh queued; current read-only poll will finish first.");return;}
+    poll();
+  });
   disconnect.addEventListener("click",function(){stop(true);});
   window.addEventListener("pagehide",function(){stop(true);});
 })();
