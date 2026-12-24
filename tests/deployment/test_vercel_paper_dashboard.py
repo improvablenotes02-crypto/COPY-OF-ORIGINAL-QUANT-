@@ -301,6 +301,37 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn('Manual refresh queued; current read-only poll will finish first.', page)
         self.assertIn('if(!active||inFlight)return;', page) if False else None
 
+
+    def test_dashboard_validates_each_endpoint_contract_before_replacing_last_good_data(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'function validateSnapshot(name,data)',
+            'name==="health"',
+            'name==="universe"',
+            'name==="subscriptions"',
+            'name==="performance"',
+            'name==="positions"',
+            'name==="account"',
+            'name==="risk"',
+            'var contractError=validateSnapshot(name,data)',
+            'if(contractError)',
+            'invalid.contract=true',
+            'lastResults[item.name]=item.data',
+            'item.error.contract?item.error.message',
+            'state:"stale"',
+        ):
+            self.assertIn(marker, page)
+
+    def test_invalid_endpoint_contract_is_not_reported_as_a_fresh_snapshot(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        validation = page.index('var contractError=validateSnapshot(name,data)')
+        accept = page.index('return {name:name,data:data};', validation)
+        retain = page.index('lastResults[item.name]=item.data', accept)
+        self.assertLess(validation, accept)
+        self.assertLess(accept, retain)
+        self.assertIn('Invalid response: ', page)
+        self.assertIn('invalid.contract=true', page)
+
 if __name__ == "__main__":
     unittest.main()
 
