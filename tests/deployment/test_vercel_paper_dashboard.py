@@ -325,7 +325,7 @@ class VercelPaperDashboardTests(unittest.TestCase):
     def test_invalid_endpoint_contract_is_not_reported_as_a_fresh_snapshot(self):
         page = (ROOT / "public" / "index.html").read_text()
         validation = page.index('var contractError=validateSnapshot(name,data)')
-        accept = page.index('return {name:name,data:data};', validation)
+        accept = page.index('return {name:name,data:data,latencyMs:', validation)
         retain = page.index('lastResults[item.name]=item.data', accept)
         self.assertLess(validation, accept)
         self.assertLess(accept, retain)
