@@ -247,7 +247,7 @@ class VercelPaperDashboardTests(unittest.TestCase):
             'new AbortController()',
             '},12000)',
             'signal:controller.signal',
-            'returned an invalid snapshot.',
+            'function validateSnapshot(name,data)',
             'if(requestController)requestController.abort()',
             'request timed out after 12 seconds',
         ):
