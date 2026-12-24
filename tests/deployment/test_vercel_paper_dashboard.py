@@ -332,6 +332,12 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn('Invalid response: ', page)
         self.assertIn('invalid.contract=true', page)
 
+    def test_disabled_subscription_snapshot_matches_backend_empty_manager_contract(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('data.enabled===false?(data.symbols.length===0?"":', page)
+        self.assertIn('disabled subscriptions must not list symbols', page)
+        self.assertIn('isRecord(data.statuses)&&Array.isArray(data.errors)', page)
+
 if __name__ == "__main__":
     unittest.main()
 

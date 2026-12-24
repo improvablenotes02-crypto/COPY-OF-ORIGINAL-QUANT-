@@ -180,7 +180,7 @@
     if(!isRecord(data))return "response must be an object";
     if(name==="health")return isRecord(data.data_feed)&&typeof data.data_feed.fresh==="boolean"?"":"missing data_feed freshness contract";
     if(name==="universe")return finiteNumber(data.eligible_count)&&data.eligible_count>=0&&Array.isArray(data.eligible_symbols)&&isRecord(data.reasons)?"":"invalid universe count, symbols, or reasons";
-    if(name==="subscriptions")return typeof data.enabled==="boolean"&&Array.isArray(data.symbols)&&isRecord(data.statuses)&&Array.isArray(data.errors)?"":"invalid subscription enabled, symbols, statuses, or errors";
+    if(name==="subscriptions")return typeof data.enabled!=="boolean"||!Array.isArray(data.symbols)?"invalid subscription enabled flag or symbols":data.enabled===false?(data.symbols.length===0?"":"disabled subscriptions must not list symbols"):isRecord(data.statuses)&&Array.isArray(data.errors)?"":"invalid enabled subscription statuses or errors";
     if(name==="performance")return (data.aggregate===null||isRecord(data.aggregate))&&isRecord(data.per_symbol)?"":"invalid performance aggregate or per-symbol report";
     if(name==="positions")return Object.keys(data).every(function(symbol){var item=data[symbol];return isRecord(item)&&Array.isArray(item.open_trades);})?"":"invalid per-symbol position or open-trades record";
     if(name==="account")return Array.isArray(data.per_runtime)&&finiteNumber(data.sum_balance)&&finiteNumber(data.sum_equity)?"":"invalid account totals or runtime list";
