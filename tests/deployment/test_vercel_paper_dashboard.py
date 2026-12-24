@@ -247,7 +247,7 @@ class VercelPaperDashboardTests(unittest.TestCase):
             'new AbortController()',
             '},12000)',
             'signal:controller.signal',
-            'returned an invalid snapshot.',
+            'function validateSnapshot(name,data)',
             'if(requestController)requestController.abort()',
             'request timed out after 12 seconds',
         ):
@@ -300,6 +300,43 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn('if(inFlight){manualRefreshRequested=true;setState("Manual refresh queued; current read-only poll will finish first.");return;}', page)
         self.assertIn('Manual refresh queued; current read-only poll will finish first.', page)
         self.assertIn('if(!active||inFlight)return;', page) if False else None
+
+
+    def test_dashboard_validates_each_endpoint_contract_before_replacing_last_good_data(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'function validateSnapshot(name,data)',
+            'name==="health"',
+            'name==="universe"',
+            'name==="subscriptions"',
+            'name==="performance"',
+            'name==="positions"',
+            'name==="account"',
+            'name==="risk"',
+            'var contractError=validateSnapshot(name,data)',
+            'if(contractError)',
+            'invalid.contract=true',
+            'lastResults[item.name]=item.data',
+            'item.error.contract?item.error.message',
+            'state:"stale"',
+        ):
+            self.assertIn(marker, page)
+
+    def test_invalid_endpoint_contract_is_not_reported_as_a_fresh_snapshot(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        validation = page.index('var contractError=validateSnapshot(name,data)')
+        accept = page.index('return {name:name,data:data};', validation)
+        retain = page.index('lastResults[item.name]=item.data', accept)
+        self.assertLess(validation, accept)
+        self.assertLess(accept, retain)
+        self.assertIn('Invalid response: ', page)
+        self.assertIn('invalid.contract=true', page)
+
+    def test_disabled_subscription_snapshot_matches_backend_empty_manager_contract(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('data.enabled===false?(data.symbols.length===0?"":', page)
+        self.assertIn('disabled subscriptions must not list symbols', page)
+        self.assertIn('isRecord(data.statuses)&&Array.isArray(data.errors)', page)
 
 if __name__ == "__main__":
     unittest.main()
