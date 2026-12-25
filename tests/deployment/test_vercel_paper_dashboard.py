@@ -481,6 +481,34 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn("client-observed", page)
         self.assertIn("trusted server clock", page)
 
+    def test_dashboard_copy_summary_exports_only_bounded_display_context(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'id="copy-api-summary" disabled',
+            'function buildSafeSummary(results,statuses)',
+            'new Date().toISOString()',
+            'displaySnapshot(name,results)',
+            'detailSnapshot(name,results)',
+            'navigator.clipboard.writeText(summary)',
+            'Raw payloads and credentials were excluded.',
+            'copySummary.disabled=Object.keys(results).length===0',
+            'copySummary.disabled=true',
+        ):
+            self.assertIn(marker, page)
+        start = page.index("function buildSafeSummary(results,statuses)")
+        end = page.index('copySummary.addEventListener("click"', start)
+        exporter = page[start:end]
+        self.assertNotIn("JSON.stringify", exporter)
+        self.assertNotIn("token", exporter.lower())
+        self.assertNotIn("base", exporter.lower())
+
+    def test_dashboard_copy_summary_is_disabled_without_validated_snapshots(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('copySummary.disabled=Object.keys(results).length===0', page)
+        self.assertIn('copySummary.disabled=true', page)
+        self.assertIn('No validated snapshots are available to summarize.', page)
+        self.assertIn('Clipboard access is unavailable in this browser context.', page)
+
 if __name__ == "__main__":
     unittest.main()
 

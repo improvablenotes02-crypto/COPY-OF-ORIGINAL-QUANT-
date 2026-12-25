@@ -128,6 +128,7 @@
       <div class="connection-actions"><button type="button" id="connect-api">Connect</button><button type="button" id="refresh-api" disabled>Refresh now</button><button type="button" id="disconnect-api" disabled>Disconnect</button></div>
     </div>
     <p id="api-connection-state" class="connection-state" role="status" aria-live="polite">Not connected. No runtime data is currently displayed.</p>
+    <div class="connection-actions"><button type="button" id="copy-api-summary" disabled>Copy safe summary</button></div>
     <div id="api-snapshot" class="snapshot-grid" aria-live="polite">
       <div><strong>Runtime</strong><span>Unavailable</span></div><div><strong>Feed health</strong><span>Unavailable</span></div><div><strong>Universe</strong><span>Unavailable</span></div><div><strong>Subscriptions</strong><span>Unavailable</span></div><div><strong>Performance</strong><span>Unavailable</span></div><div><strong>Open positions</strong><span>Unavailable</span></div>
     </div>
@@ -141,7 +142,7 @@
   "use strict";
   var baseInput=document.getElementById("api-base"), tokenInput=document.getElementById("api-token");
   var state=document.getElementById("api-connection-state"), grid=document.getElementById("api-snapshot");
-  var connect=document.getElementById("connect-api"), refresh=document.getElementById("refresh-api"), disconnect=document.getElementById("disconnect-api");
+  var connect=document.getElementById("connect-api"), refresh=document.getElementById("refresh-api"), disconnect=document.getElementById("disconnect-api"), copySummary=document.getElementById("copy-api-summary");
   var token="", base="", timer=null, active=false, inFlight=false, requestController=null, retryAttempt=0, manualRefreshRequested=false;
   var POLL_INTERVAL_MS=15000, MAX_BACKOFF_MS=60000;
   function nextBackoffDelay(){
@@ -265,6 +266,7 @@
   function render(results,statuses){
     var specs=[["Runtime","health"],["Universe","universe"],["Subscriptions","subscriptions"],["Performance","performance"],["Open positions","positions"],["Account","account"],["Risk","risk"],["Runtime status","runtimes"],["Market state","market"],["Signals","signals"],["Monitoring errors","errors"]];
     grid.replaceChildren();
+    copySummary.disabled=Object.keys(results).length===0;
     specs.forEach(function(item){
       var name=item[1],status=statuses[name]||{state:"unavailable"},card=document.createElement("div"),title=document.createElement("strong"),val=document.createElement("span"),meta=document.createElement("small"),detail=document.createElement("small");
       card.className="snapshot-card "+status.state;title.textContent=item[0];val.textContent=displaySnapshot(name,results);
@@ -274,7 +276,14 @@
       detail.className="snapshot-detail";detail.textContent=detailSnapshot(name,results);card.append(title,val,meta);if(detail.textContent)card.append(detail);grid.append(card);
     });
   }
-  var lastResults={},lastLatencies={},lastSuccessAt={},generation=0;
+  var lastResults={},lastLatencies={},lastSuccessAt={},lastStatuses={},generation=0;
+  function buildSafeSummary(results,statuses){
+    var specs=[["Runtime","health"],["Universe","universe"],["Subscriptions","subscriptions"],["Performance","performance"],["Open positions","positions"],["Account","account"],["Risk","risk"],["Runtime status","runtimes"],["Market state","market"],["Signals","signals"],["Monitoring errors","errors"]];
+    var lines=["QuantEngine read-only dashboard summary","Client observed: "+new Date().toISOString(),"Values below are display summaries, not raw API payloads or source timestamps."];
+    specs.forEach(function(item){var name=item[1],status=statuses[name]||{state:"unavailable"};lines.push(item[0]+" ["+status.state+"]: "+displaySnapshot(name,results));var detail=detailSnapshot(name,results);if(detail)lines.push("  "+detail);if(status.state==="stale")lines.push("  Last successful browser receipt: "+formatAge(status.ageMs)+" ago (client-observed)");if(status.state==="error")lines.push("  Endpoint unavailable: "+String(status.message||"request failed"));});
+    return lines.join("\n");
+  }
+  copySummary.addEventListener("click",function(){var summary=buildSafeSummary(lastResults,lastStatuses);if(Object.keys(lastResults).length===0){setState("No validated snapshots are available to summarize.");return;}if(!navigator.clipboard||typeof navigator.clipboard.writeText!=="function"){setState("Clipboard access is unavailable in this browser context.");return;}navigator.clipboard.writeText(summary).then(function(){setState("Safe dashboard summary copied. Raw payloads and credentials were excluded.");}).catch(function(){setState("Could not copy summary; check browser clipboard permissions.");});});
   async function poll(){
     if(!active)return;
     if(inFlight){manualRefreshRequested=true;return;}
@@ -303,7 +312,7 @@
       });
       pollFailed=failures>0;
       if(!pollFailed)retryAttempt=0;
-      render(results,statuses);
+      lastStatuses=statuses;render(results,statuses);
       var receivedAt=new Date();
       setState(failures===0?"Connected · all read-only snapshots refreshed · browser received at "+receivedAt.toLocaleString()+" (source timestamps not supplied).":"Partially degraded · "+failures+" of "+endpoints.length+" endpoints failed; unaffected snapshots remain available. Failed cards identify stale or unavailable values.");
     }finally{
@@ -318,10 +327,10 @@
     }
   }
   function stop(clear){
-    active=false;generation++;lastResults={};lastLatencies={};lastSuccessAt={};inFlight=false;retryAttempt=0;manualRefreshRequested=false;if(timer){clearTimeout(timer);timer=null;}
+    active=false;generation++;lastResults={};lastLatencies={};lastSuccessAt={};lastStatuses={};inFlight=false;retryAttempt=0;manualRefreshRequested=false;if(timer){clearTimeout(timer);timer=null;}
     if(requestController)requestController.abort();requestController=null;
     grid.setAttribute("aria-busy","false");
-    token="";base="";tokenInput.value="";refresh.disabled=true;disconnect.disabled=true;connect.disabled=false;
+    token="";base="";tokenInput.value="";refresh.disabled=true;disconnect.disabled=true;connect.disabled=false;copySummary.disabled=true;
     if(clear){render({},{});setState("Disconnected. Credentials and retained snapshots cleared from memory.");}
   }
   connect.addEventListener("click",function(){
