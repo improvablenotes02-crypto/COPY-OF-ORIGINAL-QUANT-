@@ -415,6 +415,25 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn('Object.keys(data).length+" market-state records"', page)
         self.assertIn('data.errors.length+" reported monitoring errors"', page)
 
+    def test_stale_dashboard_snapshots_show_client_observed_age(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'function formatAge(milliseconds)',
+            'lastSuccessAt[item.name]=Date.now()',
+            'ageMs:Math.max(0,Date.now()-(lastSuccessAt[item.name]||Date.now()))',
+            'lastSuccessAt={}',
+            'last successful browser receipt ',
+            '(client-observed)',
+            'formatAge(status.ageMs)+" ago (client-observed)"',
+        ):
+            self.assertIn(marker, page)
+
+    def test_stale_snapshot_age_is_explicitly_not_source_freshness(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn("source timestamp not supplied by API", page)
+        self.assertIn("client-observed", page)
+        self.assertIn("trusted server clock", page)
+
 if __name__ == "__main__":
     unittest.main()
 
