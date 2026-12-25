@@ -409,11 +409,23 @@ class VercelPaperDashboardTests(unittest.TestCase):
 
     def test_additional_dashboard_snapshots_are_summary_only_and_contract_validated(self):
         page = (ROOT / "public" / "index.html").read_text()
-        self.assertIn('if(name==="runtimes"||name==="market"||name==="signals")return "snapshot must be a per-symbol object"', page)
-        self.assertIn('if(name==="errors")return Array.isArray(data.errors)?"":"invalid errors list"', page)
+        self.assertIn('if(name==="runtimes"||name==="market"||name==="signals")return Object.keys(data).every(function(symbol){return isRecord(data[symbol]);})?"":"invalid per-symbol snapshot record"', page)
+        self.assertIn('if(name==="errors")return Array.isArray(data.errors)&&data.errors.every(function(entry){return isRecord(entry);})?"":"invalid errors list or error record"', page)
         self.assertIn('Object.keys(data).length+" runtime status records"', page)
         self.assertIn('Object.keys(data).length+" market-state records"', page)
         self.assertIn('data.errors.length+" reported monitoring errors"', page)
+
+    def test_runtime_market_and_signal_snapshots_accept_valid_per_symbol_records(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        contract = page[page.index('if(name==="runtimes"||name==="market"||name==="signals")'):page.index('if(name==="errors")')]
+        self.assertIn("Object.keys(data).every(function(symbol){return isRecord(data[symbol]);})", contract)
+        self.assertIn('?"":"invalid per-symbol snapshot record"', contract)
+        self.assertNotIn('return "snapshot must be a per-symbol object"', contract)
+
+    def test_error_snapshot_rejects_non_object_entries(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('Array.isArray(data.errors)&&data.errors.every(function(entry){return isRecord(entry);})', page)
+        self.assertIn("invalid errors list or error record", page)
 
     def test_stale_dashboard_snapshots_show_client_observed_age(self):
         page = (ROOT / "public" / "index.html").read_text()
