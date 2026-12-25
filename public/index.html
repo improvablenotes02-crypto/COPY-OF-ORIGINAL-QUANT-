@@ -24,6 +24,7 @@
     .snapshot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
     .snapshot-grid>div{min-width:0;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
     .snapshot-grid strong,.snapshot-grid span,.snapshot-grid small{display:block;overflow-wrap:anywhere}.snapshot-card.error{border-color:#8a4b43}.snapshot-card.stale{border-color:#8a6b35}.snapshot-meta{margin-top:7px;color:var(--muted);font-size:11px}.snapshot-card.error .snapshot-meta{color:#f0aaa0}.snapshot-card.stale .snapshot-meta{color:var(--amber)}
+    .snapshot-detail{margin-top:5px;color:var(--muted);font-size:11px;line-height:1.45}.snapshot-card.error .snapshot-detail{color:#d9a39b}
     .snapshot-grid strong{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
     .snapshot-grid span{margin-top:5px;font-size:16px;font-weight:700}
     @media(max-width:600px){.snapshot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -224,16 +225,37 @@
     if(name==="errors")return data.errors.length+" reported monitoring errors";
     return "Snapshot available";
   }
+  function detailSnapshot(name,results){
+    var data=results[name];
+    if(!data)return "";
+    if(name==="runtimes"||name==="market"){
+      var symbols=Object.keys(data).sort();
+      return symbols.length?"Symbols: "+symbols.slice(0,4).join(", ")+(symbols.length>4?" · +"+(symbols.length-4)+" more":""):"No per-symbol records returned";
+    }
+    if(name==="signals"){
+      var active=Object.keys(data).filter(function(symbol){var item=data[symbol]||{};return !!item.signal||(Array.isArray(item.signals)&&item.signals.length>0);}).sort();
+      return active.length?"Signal symbols: "+active.slice(0,4).join(", ")+(active.length>4?" · +"+(active.length-4)+" more":""):"No active signals in this snapshot";
+    }
+    if(name==="positions"){
+      var open=Object.keys(data).filter(function(symbol){var item=data[symbol]||{};return !!item.current_trade||(Array.isArray(item.open_trades)&&item.open_trades.length>0);}).sort();
+      return open.length?"Open-position symbols: "+open.slice(0,4).join(", ")+(open.length>4?" · +"+(open.length-4)+" more":""):"No open positions reported";
+    }
+    if(name==="errors"){
+      var sources=data.errors.slice(0,3).map(function(entry){return String(entry.source||"unspecified source");});
+      return data.errors.length?("Sources: "+sources.join(", ")+(data.errors.length>3?" · +"+(data.errors.length-3)+" more":"")):"No monitoring errors reported";
+    }
+    return "";
+  }
   function render(results,statuses){
     var specs=[["Runtime","health"],["Universe","universe"],["Subscriptions","subscriptions"],["Performance","performance"],["Open positions","positions"],["Account","account"],["Risk","risk"],["Runtime status","runtimes"],["Market state","market"],["Signals","signals"],["Monitoring errors","errors"]];
     grid.replaceChildren();
     specs.forEach(function(item){
-      var name=item[1],status=statuses[name]||{state:"unavailable"},card=document.createElement("div"),title=document.createElement("strong"),val=document.createElement("span"),meta=document.createElement("small");
+      var name=item[1],status=statuses[name]||{state:"unavailable"},card=document.createElement("div"),title=document.createElement("strong"),val=document.createElement("span"),meta=document.createElement("small"),detail=document.createElement("small");
       card.className="snapshot-card "+status.state;title.textContent=item[0];val.textContent=displaySnapshot(name,results);
       meta.className="snapshot-meta";
       var timing=Number.isFinite(status.latencyMs)?" · client observed "+status.latencyMs+" ms":"";
       meta.textContent=status.state==="ok"?"Updated this poll"+timing:status.state==="stale"?"Stale · last successful browser receipt "+formatAge(status.ageMs)+" ago (client-observed)"+timing:status.state==="error"?"Unavailable · "+status.message+timing:"Unavailable";
-      card.append(title,val,meta);grid.append(card);
+      detail.className="snapshot-detail";detail.textContent=detailSnapshot(name,results);card.append(title,val,meta);if(detail.textContent)card.append(detail);grid.append(card);
     });
   }
   var lastResults={},lastLatencies={},lastSuccessAt={},generation=0;
