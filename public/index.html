@@ -218,11 +218,12 @@
       var name=item[1],status=statuses[name]||{state:"unavailable"},card=document.createElement("div"),title=document.createElement("strong"),val=document.createElement("span"),meta=document.createElement("small");
       card.className="snapshot-card "+status.state;title.textContent=item[0];val.textContent=displaySnapshot(name,results);
       meta.className="snapshot-meta";
-      meta.textContent=status.state==="ok"?"Updated this poll":status.state==="stale"?"Stale · last success retained in this connection":status.state==="error"?"Unavailable · "+status.message:"Unavailable";
+      var timing=Number.isFinite(status.latencyMs)?" · client observed "+status.latencyMs+" ms":"";
+      meta.textContent=status.state==="ok"?"Updated this poll"+timing:status.state==="stale"?"Stale · last success retained in this connection"+timing:status.state==="error"?"Unavailable · "+status.message+timing:"Unavailable";
       card.append(title,val,meta);grid.append(card);
     });
   }
-  var lastResults={},generation=0;
+  var lastResults={},lastLatencies={},generation=0;
   async function poll(){
     if(!active)return;
     if(inFlight){manualRefreshRequested=true;return;}
@@ -232,20 +233,22 @@
     try{
       var settled=await Promise.all(endpoints.map(async function(name){
         try{
+          var requestStarted=window.performance&&typeof window.performance.now==="function"?window.performance.now():Date.now();
           var response=await fetch(base+"/"+name,{method:"GET",headers:{"Authorization":"Bearer "+token,"Accept":"application/json"},cache:"no-store",credentials:"omit",signal:controller.signal});
           if(!response.ok)throw new Error("HTTP "+response.status);
           var data=await response.json();
           var contractError=validateSnapshot(name,data);
           if(contractError){var invalid=new Error("Invalid response: "+contractError);invalid.contract=true;throw invalid;}
-          return {name:name,data:data};
-        }catch(error){return {name:name,error:error};}
+          var requestEnded=window.performance&&typeof window.performance.now==="function"?window.performance.now():Date.now();
+          return {name:name,data:data,latencyMs:Math.max(0,Math.round(requestEnded-requestStarted))};
+        }catch(error){var failedAt=window.performance&&typeof window.performance.now==="function"?window.performance.now():Date.now();return {name:name,error:error,latencyMs:typeof requestStarted==="number"?Math.max(0,Math.round(failedAt-requestStarted)):null};}
       }));
       if(!active||pollGeneration!==generation)return;
       var results={},statuses={},failures=0;
       settled.forEach(function(item){
-        if(!item.error){lastResults[item.name]=item.data;results[item.name]=item.data;statuses[item.name]={state:"ok"};}
-        else{failures++;if(lastResults[item.name]){results[item.name]=lastResults[item.name];statuses[item.name]={state:"stale",message:"Previous value retained"};}
-          else{statuses[item.name]={state:"error",message:item.error.contract?item.error.message:item.error.name==="AbortError"?"request timed out after 12 seconds":"request failed"};}}
+        if(!item.error){lastResults[item.name]=item.data;lastLatencies[item.name]=item.latencyMs;results[item.name]=item.data;statuses[item.name]={state:"ok",latencyMs:item.latencyMs};}
+        else{failures++;if(lastResults[item.name]){results[item.name]=lastResults[item.name];statuses[item.name]={state:"stale",message:"Previous value retained",latencyMs:lastLatencies[item.name]};}
+          else{statuses[item.name]={state:"error",message:item.error.contract?item.error.message:item.error.name==="AbortError"?"request timed out after 12 seconds":"request failed",latencyMs:item.latencyMs};}}
       });
       pollFailed=failures>0;
       if(!pollFailed)retryAttempt=0;
@@ -264,7 +267,7 @@
     }
   }
   function stop(clear){
-    active=false;generation++;lastResults={};inFlight=false;retryAttempt=0;manualRefreshRequested=false;if(timer){clearTimeout(timer);timer=null;}
+    active=false;generation++;lastResults={};lastLatencies={};inFlight=false;retryAttempt=0;manualRefreshRequested=false;if(timer){clearTimeout(timer);timer=null;}
     if(requestController)requestController.abort();requestController=null;
     grid.setAttribute("aria-busy","false");
     token="";base="";tokenInput.value="";refresh.disabled=true;disconnect.disabled=true;connect.disabled=false;
