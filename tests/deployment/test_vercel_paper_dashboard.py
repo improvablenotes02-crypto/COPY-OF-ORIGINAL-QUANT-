@@ -424,13 +424,13 @@ class VercelPaperDashboardTests(unittest.TestCase):
             'lastSuccessAt={}',
             'last successful browser receipt ',
             '(client-observed)',
-            'formatAge(status.ageMs)+" ago"',
+            'formatAge(status.ageMs)+" ago (client-observed)"',
         ):
             self.assertIn(marker, page)
 
     def test_stale_snapshot_age_is_explicitly_not_source_freshness(self):
         page = (ROOT / "public" / "index.html").read_text()
-        self.assertIn("source timestamps not supplied by API", page)
+        self.assertIn("source timestamp not supplied by API", page)
         self.assertIn("client-observed", page)
         self.assertIn("trusted server clock", page)
 
