@@ -290,7 +290,9 @@ class VercelPaperDashboardTests(unittest.TestCase):
             "retryAttempt=0",
             "manualRefreshRequested=true",
             "schedulePoll(delay)",
-            "setTimeout(function(){timer=null;poll();},delay)",
+            "var scheduledGeneration=generation",
+            "if(!active||scheduledGeneration!==generation)return;",
+            "timer=null;poll();",
         ):
             self.assertIn(marker, page)
         self.assertNotIn("setInterval(poll,15000)", page)
@@ -365,6 +367,29 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn("@media(max-width:420px){.grid{grid-template-columns:1fr}.snapshot-grid{grid-template-columns:1fr}", page)
         self.assertIn(".snapshot-grid>div{min-width:0", page)
         self.assertIn(".snapshot-grid strong,.snapshot-grid span,.snapshot-grid small{display:block;overflow-wrap:anywhere}", page)
+
+    def test_dashboard_poll_timer_is_bound_to_the_connection_generation(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn("var scheduledGeneration=generation", page)
+        self.assertIn("if(!active||scheduledGeneration!==generation)return;", page)
+        self.assertIn("timer=null;poll();", page)
+        self.assertLess(
+            page.index("if(!active||scheduledGeneration!==generation)return;"),
+            page.index("timer=null;poll();"),
+        )
+
+    def test_old_poll_cannot_clear_a_new_connection_request_controller(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn("if(pollGeneration===generation&&requestController===controller){", page)
+        self.assertIn("if(!active||pollGeneration!==generation)return;", page)
+        self.assertIn("if(requestController)requestController.abort();requestController=null;", page)
+
+    def test_disconnect_reconnect_invalidates_queued_poll_callbacks(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn("active=false;generation++;", page)
+        self.assertIn("var scheduledGeneration=generation", page)
+        self.assertIn("if(!active||scheduledGeneration!==generation)return;", page)
+        self.assertIn("if(!active||pollGeneration!==generation)return;", page)
 
 if __name__ == "__main__":
     unittest.main()
