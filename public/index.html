@@ -192,8 +192,8 @@
     if(name==="positions")return Object.keys(data).every(function(symbol){var item=data[symbol];return isRecord(item)&&Array.isArray(item.open_trades);})?"":"invalid per-symbol position or open-trades record";
     if(name==="account")return Array.isArray(data.per_runtime)&&finiteNumber(data.sum_balance)&&finiteNumber(data.sum_equity)?"":"invalid account totals or runtime list";
     if(name==="risk")return (data.portfolio===null||isRecord(data.portfolio))&&isRecord(data.per_symbol)?"":"invalid portfolio or per-symbol risk record";
-    if(name==="runtimes"||name==="market"||name==="signals")return "snapshot must be a per-symbol object";
-    if(name==="errors")return Array.isArray(data.errors)?"":"invalid errors list";
+    if(name==="runtimes"||name==="market"||name==="signals")return Object.keys(data).every(function(symbol){return isRecord(data[symbol]);})?"":"invalid per-symbol snapshot record";
+    if(name==="errors")return Array.isArray(data.errors)&&data.errors.every(function(entry){return isRecord(entry);})?"":"invalid errors list or error record";
     return "unknown endpoint contract";
   }
   function displaySnapshot(name,results){
