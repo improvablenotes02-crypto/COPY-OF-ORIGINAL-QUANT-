@@ -351,6 +351,21 @@ class VercelPaperDashboardTests(unittest.TestCase):
             self.assertIn(marker, page)
         self.assertIn('source timestamps not supplied', page)
 
+    def test_mobile_dashboard_snapshot_cards_and_connection_controls_remain_usable(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn("@media(max-width:420px){.grid{grid-template-columns:1fr}.snapshot-grid{grid-template-columns:1fr}", page)
+        self.assertIn(".connection-form input{min-height:44px}", page)
+        self.assertIn(".connection-actions button{min-height:44px;flex:1 1 auto}", page)
+        self.assertIn(".nav a{display:inline-flex;align-items:center;min-height:40px}", page)
+        self.assertIn(".snapshot-grid>div{padding:12px}", page)
+
+    def test_mobile_snapshot_layout_preserves_readable_content_without_horizontal_overflow(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn("@media(max-width:600px){.snapshot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}", page)
+        self.assertIn("@media(max-width:420px){.grid{grid-template-columns:1fr}.snapshot-grid{grid-template-columns:1fr}", page)
+        self.assertIn(".snapshot-grid>div{min-width:0", page)
+        self.assertIn(".snapshot-grid strong,.snapshot-grid span,.snapshot-grid small{display:block;overflow-wrap:anywhere}", page)
+
 if __name__ == "__main__":
     unittest.main()
 
