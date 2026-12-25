@@ -427,6 +427,24 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn('Array.isArray(data.errors)&&data.errors.every(function(entry){return isRecord(entry);})', page)
         self.assertIn("invalid errors list or error record", page)
 
+    def test_dashboard_snapshot_cards_show_bounded_per_symbol_context(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn("function detailSnapshot(name,results)", page)
+        self.assertIn("symbols.slice(0,4)", page)
+        self.assertIn("Signal symbols:", page)
+        self.assertIn("Open-position symbols:", page)
+        self.assertIn("No active signals in this snapshot", page)
+        self.assertIn("No open positions reported", page)
+
+    def test_dashboard_error_summary_uses_sources_not_raw_error_text(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        start = page.index('if(name==="errors"){\n      var sources=data.errors.slice(0,3)')
+        end = page.index("    return \"\";", start)
+        summary = page[start:end]
+        self.assertIn("entry.source", summary)
+        self.assertNotIn("entry.error", summary)
+        self.assertIn("data.errors.length>3", summary)
+
     def test_stale_dashboard_snapshots_show_client_observed_age(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
