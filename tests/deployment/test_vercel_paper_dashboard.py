@@ -290,7 +290,9 @@ class VercelPaperDashboardTests(unittest.TestCase):
             "retryAttempt=0",
             "manualRefreshRequested=true",
             "schedulePoll(delay)",
-            "setTimeout(function(){timer=null;poll();},delay)",
+            "var scheduledGeneration=generation",
+            "if(!active||scheduledGeneration!==generation)return;",
+            "timer=null;poll();",
         ):
             self.assertIn(marker, page)
         self.assertNotIn("setInterval(poll,15000)", page)
