@@ -391,6 +391,30 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn("if(!active||scheduledGeneration!==generation)return;", page)
         self.assertIn("if(!active||pollGeneration!==generation)return;", page)
 
+
+    def test_dashboard_exposes_additional_read_only_runtime_market_signal_and_error_snapshots(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            '"/runtimes"', '"/market"', '"/signals"', '"/errors"',
+            'name==="runtimes"', 'name==="market"', 'name==="signals"',
+            'name==="errors"', '["Runtime status","runtimes"]',
+            '["Market state","market"]', '["Signals","signals"]',
+            '["Monitoring errors","errors"]',
+            'Array.isArray(data.errors)', 'reported monitoring errors',
+        ):
+            self.assertIn(marker, page)
+        self.assertNotIn('fetch(base+"/orders"', page)
+        self.assertNotIn('fetch(base+"/control"', page)
+        self.assertNotIn('fetch(base+"/risk-policy"', page)
+
+    def test_additional_dashboard_snapshots_are_summary_only_and_contract_validated(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        self.assertIn('if(name==="runtimes"||name==="market"||name==="signals")return "snapshot must be a per-symbol object"', page)
+        self.assertIn('if(name==="errors")return Array.isArray(data.errors)?"":"invalid errors list"', page)
+        self.assertIn('Object.keys(data).length+" runtime status records"', page)
+        self.assertIn('Object.keys(data).length+" market-state records"', page)
+        self.assertIn('data.errors.length+" reported monitoring errors"', page)
+
 if __name__ == "__main__":
     unittest.main()
 

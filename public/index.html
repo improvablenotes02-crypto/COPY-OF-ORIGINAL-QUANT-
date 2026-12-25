@@ -158,7 +158,7 @@
       },delay);
     }
   }
-  var endpoints=["health","universe","subscriptions","performance","positions","account","risk"];
+  var endpoints=["health","universe","subscriptions","performance","positions","account","risk","runtimes","market","signals","errors"];
   function safeBase(value){
     var u=new URL(value);
     if(u.protocol!=="https:" && !(u.protocol==="http:" && ["localhost","127.0.0.1","[::1]"].indexOf(u.hostname)>=0)) throw new Error("Use HTTPS, or a localhost development endpoint.");
@@ -191,6 +191,8 @@
     if(name==="positions")return Object.keys(data).every(function(symbol){var item=data[symbol];return isRecord(item)&&Array.isArray(item.open_trades);})?"":"invalid per-symbol position or open-trades record";
     if(name==="account")return Array.isArray(data.per_runtime)&&finiteNumber(data.sum_balance)&&finiteNumber(data.sum_equity)?"":"invalid account totals or runtime list";
     if(name==="risk")return (data.portfolio===null||isRecord(data.portfolio))&&isRecord(data.per_symbol)?"":"invalid portfolio or per-symbol risk record";
+    if(name==="runtimes"||name==="market"||name==="signals")return "snapshot must be a per-symbol object";
+    if(name==="errors")return Array.isArray(data.errors)?"":"invalid errors list";
     return "unknown endpoint contract";
   }
   function displaySnapshot(name,results){
@@ -215,10 +217,14 @@
       var symbolCount=data.per_symbol&&typeof data.per_symbol==="object"?Object.keys(data.per_symbol).length:0;
       return (data.portfolio?"Shared portfolio risk":"Shared portfolio risk unavailable")+" · "+symbolCount+" symbol risk records";
     }
+    if(name==="runtimes")return Object.keys(data).length+" runtime status records";
+    if(name==="market")return Object.keys(data).length+" market-state records";
+    if(name==="signals")return Object.keys(data).filter(function(symbol){var item=data[symbol]||{};return !!item.signal||(Array.isArray(item.signals)&&item.signals.length>0);}).length+" symbols with signal data";
+    if(name==="errors")return data.errors.length+" reported monitoring errors";
     return "Snapshot available";
   }
   function render(results,statuses){
-    var specs=[["Runtime","health"],["Universe","universe"],["Subscriptions","subscriptions"],["Performance","performance"],["Open positions","positions"],["Account","account"],["Risk","risk"]];
+    var specs=[["Runtime","health"],["Universe","universe"],["Subscriptions","subscriptions"],["Performance","performance"],["Open positions","positions"],["Account","account"],["Risk","risk"],["Runtime status","runtimes"],["Market state","market"],["Signals","signals"],["Monitoring errors","errors"]];
     grid.replaceChildren();
     specs.forEach(function(item){
       var name=item[1],status=statuses[name]||{state:"unavailable"},card=document.createElement("div"),title=document.createElement("strong"),val=document.createElement("span"),meta=document.createElement("small");
