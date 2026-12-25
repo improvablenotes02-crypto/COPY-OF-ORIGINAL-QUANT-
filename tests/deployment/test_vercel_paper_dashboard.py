@@ -395,7 +395,7 @@ class VercelPaperDashboardTests(unittest.TestCase):
     def test_dashboard_exposes_additional_read_only_runtime_market_signal_and_error_snapshots(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
-            '"/runtimes"', '"/market"', '"/signals"', '"/errors"',
+            'var endpoints=["health","universe","subscriptions","performance","positions","account","risk","runtimes","market","signals","errors"];',
             'name==="runtimes"', 'name==="market"', 'name==="signals"',
             'name==="errors"', '["Runtime status","runtimes"]',
             '["Market state","market"]', '["Signals","signals"]',
