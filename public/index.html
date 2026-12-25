@@ -150,7 +150,13 @@
   }
   function schedulePoll(delay){
     if(timer)clearTimeout(timer);
-    if(active)timer=setTimeout(function(){timer=null;poll();},delay);
+    if(active){
+      var scheduledGeneration=generation;
+      timer=setTimeout(function(){
+        if(!active||scheduledGeneration!==generation)return;
+        timer=null;poll();
+      },delay);
+    }
   }
   var endpoints=["health","universe","subscriptions","performance","positions","account","risk"];
   function safeBase(value){
@@ -257,7 +263,7 @@
       setState(failures===0?"Connected · all read-only snapshots refreshed · browser received at "+receivedAt.toLocaleString()+" (source timestamps not supplied).":"Partially degraded · "+failures+" of "+endpoints.length+" endpoints failed; unaffected snapshots remain available. Failed cards identify stale or unavailable values.");
     }finally{
       clearTimeout(timeout);
-      if(pollGeneration===generation){
+      if(pollGeneration===generation&&requestController===controller){
         requestController=null;inFlight=false;grid.setAttribute("aria-busy","false");
         if(active){
           var delay=manualRefreshRequested?0:(pollFailed?nextBackoffDelay():POLL_INTERVAL_MS);
