@@ -166,6 +166,7 @@
     return u.href.replace(/\/+$/,"");
   }
   function setState(message){state.textContent=message;}
+  function formatAge(milliseconds){var seconds=Math.floor(Math.max(0,milliseconds)/1000);if(seconds<60)return seconds+"s";var minutes=Math.floor(seconds/60);if(minutes<60)return minutes+"m";return Math.floor(minutes/60)+"h "+(minutes%60)+"m";}
   function value(obj,path){
     var cur=obj; for(var i=0;i<path.length;i++){if(cur==null)return "Unavailable";cur=cur[path[i]];}
     if(cur===null||cur===undefined)return "Unavailable";
@@ -231,11 +232,11 @@
       card.className="snapshot-card "+status.state;title.textContent=item[0];val.textContent=displaySnapshot(name,results);
       meta.className="snapshot-meta";
       var timing=Number.isFinite(status.latencyMs)?" · client observed "+status.latencyMs+" ms":"";
-      meta.textContent=status.state==="ok"?"Updated this poll"+timing:status.state==="stale"?"Stale · last success retained in this connection"+timing:status.state==="error"?"Unavailable · "+status.message+timing:"Unavailable";
+      meta.textContent=status.state==="ok"?"Updated this poll"+timing:status.state==="stale"?"Stale · last successful browser receipt "+formatAge(status.ageMs)+" ago (client-observed)"+timing:status.state==="error"?"Unavailable · "+status.message+timing:"Unavailable";
       card.append(title,val,meta);grid.append(card);
     });
   }
-  var lastResults={},lastLatencies={},generation=0;
+  var lastResults={},lastLatencies={},lastSuccessAt={},generation=0;
   async function poll(){
     if(!active)return;
     if(inFlight){manualRefreshRequested=true;return;}
@@ -258,8 +259,8 @@
       if(!active||pollGeneration!==generation)return;
       var results={},statuses={},failures=0;
       settled.forEach(function(item){
-        if(!item.error){lastResults[item.name]=item.data;lastLatencies[item.name]=item.latencyMs;results[item.name]=item.data;statuses[item.name]={state:"ok",latencyMs:item.latencyMs};}
-        else{failures++;if(lastResults[item.name]){results[item.name]=lastResults[item.name];statuses[item.name]={state:"stale",message:"Previous value retained",latencyMs:lastLatencies[item.name]};}
+        if(!item.error){lastResults[item.name]=item.data;lastLatencies[item.name]=item.latencyMs;lastSuccessAt[item.name]=Date.now();results[item.name]=item.data;statuses[item.name]={state:"ok",latencyMs:item.latencyMs};}
+        else{failures++;if(lastResults[item.name]){results[item.name]=lastResults[item.name];statuses[item.name]={state:"stale",message:"Previous value retained",latencyMs:lastLatencies[item.name],ageMs:Math.max(0,Date.now()-(lastSuccessAt[item.name]||Date.now()))};}
           else{statuses[item.name]={state:"error",message:item.error.contract?item.error.message:item.error.name==="AbortError"?"request timed out after 12 seconds":"request failed",latencyMs:item.latencyMs};}}
       });
       pollFailed=failures>0;
@@ -279,7 +280,7 @@
     }
   }
   function stop(clear){
-    active=false;generation++;lastResults={};lastLatencies={};inFlight=false;retryAttempt=0;manualRefreshRequested=false;if(timer){clearTimeout(timer);timer=null;}
+    active=false;generation++;lastResults={};lastLatencies={};lastSuccessAt={};inFlight=false;retryAttempt=0;manualRefreshRequested=false;if(timer){clearTimeout(timer);timer=null;}
     if(requestController)requestController.abort();requestController=null;
     grid.setAttribute("aria-busy","false");
     token="";base="";tokenInput.value="";refresh.disabled=true;disconnect.disabled=true;connect.disabled=false;
