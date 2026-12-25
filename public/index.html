@@ -129,6 +129,7 @@
     </div>
     <p id="api-connection-state" class="connection-state" role="status" aria-live="polite">Not connected. No runtime data is currently displayed.</p>
     <div class="connection-actions"><button type="button" id="copy-api-summary" disabled>Copy safe summary</button></div>
+    <div class="snapshot-filter"><label for="snapshot-filter-input">Filter dashboard snapshots</label><input id="snapshot-filter-input" type="search" autocomplete="off" placeholder="Search endpoint, status, or summary"><p id="snapshot-filter-count" role="status" aria-live="polite">Showing all 11 snapshot cards</p></div>
     <div id="api-snapshot" class="snapshot-grid" aria-live="polite">
       <div><strong>Runtime</strong><span>Unavailable</span></div><div><strong>Feed health</strong><span>Unavailable</span></div><div><strong>Universe</strong><span>Unavailable</span></div><div><strong>Subscriptions</strong><span>Unavailable</span></div><div><strong>Performance</strong><span>Unavailable</span></div><div><strong>Open positions</strong><span>Unavailable</span></div>
     </div>
@@ -143,6 +144,7 @@
   var baseInput=document.getElementById("api-base"), tokenInput=document.getElementById("api-token");
   var state=document.getElementById("api-connection-state"), grid=document.getElementById("api-snapshot");
   var connect=document.getElementById("connect-api"), refresh=document.getElementById("refresh-api"), disconnect=document.getElementById("disconnect-api"), copySummary=document.getElementById("copy-api-summary");
+  var snapshotFilter=document.getElementById("snapshot-filter-input"),filterCount=document.getElementById("snapshot-filter-count"),filterQuery="";
   var token="", base="", timer=null, active=false, inFlight=false, requestController=null, retryAttempt=0, manualRefreshRequested=false;
   var POLL_INTERVAL_MS=15000, MAX_BACKOFF_MS=60000;
   function nextBackoffDelay(){
@@ -273,9 +275,14 @@
       meta.className="snapshot-meta";
       var timing=Number.isFinite(status.latencyMs)?" · client observed "+status.latencyMs+" ms":"";
       meta.textContent=status.state==="ok"?"Updated this poll"+timing:status.state==="stale"?"Stale · last successful browser receipt "+formatAge(status.ageMs)+" ago (client-observed)"+timing:status.state==="error"?"Unavailable · "+status.message+timing:"Unavailable";
-      detail.className="snapshot-detail";detail.textContent=detailSnapshot(name,results);card.append(title,val,meta);if(detail.textContent)card.append(detail);grid.append(card);
+      detail.className="snapshot-detail";detail.textContent=detailSnapshot(name,results);card.append(title,val,meta);if(detail.textContent)card.append(detail);
+      var searchable=[item[0],name,status.state,val.textContent,meta.textContent,detail.textContent].join(" ").toLowerCase();
+      card.hidden=!!filterQuery&&searchable.indexOf(filterQuery)<0;grid.append(card);
     });
+    var cards=Array.prototype.slice.call(grid.children),visible=cards.filter(function(card){return !card.hidden;}).length;
+    filterCount.textContent=filterQuery?"Showing "+visible+" of "+cards.length+" snapshot cards matching “"+filterQuery+"”.":"Showing all "+cards.length+" snapshot cards";
   }
+  snapshotFilter.addEventListener("input",function(){filterQuery=snapshotFilter.value.trim().toLowerCase().slice(0,80);render(lastResults,lastStatuses);});
   var lastResults={},lastLatencies={},lastSuccessAt={},lastStatuses={},generation=0;
   function buildSafeSummary(results,statuses){
     var specs=[["Runtime","health"],["Universe","universe"],["Subscriptions","subscriptions"],["Performance","performance"],["Open positions","positions"],["Account","account"],["Risk","risk"],["Runtime status","runtimes"],["Market state","market"],["Signals","signals"],["Monitoring errors","errors"]];
