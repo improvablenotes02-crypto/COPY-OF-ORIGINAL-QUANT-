@@ -436,6 +436,23 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn("No active signals in this snapshot", page)
         self.assertIn("No open positions reported", page)
 
+    def test_dashboard_adds_bounded_universe_subscription_performance_and_risk_context(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'if(name==="universe"){',
+            'Eligible symbols: ',
+            'if(name==="subscriptions"){',
+            'Subscribed symbols: ',
+            'if(name==="performance"){',
+            'Performance symbols: ',
+            'if(name==="risk"){',
+            'Risk symbols: ',
+            'slice(0,4)',
+            'No per-symbol performance records',
+            'No per-symbol risk records',
+        ):
+            self.assertIn(marker, page)
+
     def test_dashboard_error_summary_uses_sources_not_raw_error_text(self):
         page = (ROOT / "public" / "index.html").read_text()
         start = page.index('if(name==="errors"){\n      var sources=data.errors.slice(0,3)')

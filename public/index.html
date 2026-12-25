@@ -228,6 +228,22 @@
   function detailSnapshot(name,results){
     var data=results[name];
     if(!data)return "";
+    if(name==="universe"){
+      var eligible=Array.isArray(data.eligible_symbols)?data.eligible_symbols:[];
+      return eligible.length?"Eligible symbols: "+eligible.slice(0,4).map(String).join(", ")+(eligible.length>4?" · +"+(eligible.length-4)+" more":""):"No eligible symbols reported";
+    }
+    if(name==="subscriptions"){
+      var subscribed=Array.isArray(data.symbols)?data.symbols:[];
+      return subscribed.length?"Subscribed symbols: "+subscribed.slice(0,4).map(String).join(", ")+(subscribed.length>4?" · +"+(subscribed.length-4)+" more":""):"No subscribed symbols";
+    }
+    if(name==="performance"){
+      var performance=data.per_symbol&&typeof data.per_symbol==="object"?Object.keys(data.per_symbol).sort():[];
+      return performance.length?"Performance symbols: "+performance.slice(0,4).join(", ")+(performance.length>4?" · +"+(performance.length-4)+" more":""):"No per-symbol performance records";
+    }
+    if(name==="risk"){
+      var risk=data.per_symbol&&typeof data.per_symbol==="object"?Object.keys(data.per_symbol).sort():[];
+      return risk.length?"Risk symbols: "+risk.slice(0,4).join(", ")+(risk.length>4?" · +"+(risk.length-4)+" more":""):"No per-symbol risk records";
+    }
     if(name==="runtimes"||name==="market"){
       var symbols=Object.keys(data).sort();
       return symbols.length?"Symbols: "+symbols.slice(0,4).join(", ")+(symbols.length>4?" · +"+(symbols.length-4)+" more":""):"No per-symbol records returned";
