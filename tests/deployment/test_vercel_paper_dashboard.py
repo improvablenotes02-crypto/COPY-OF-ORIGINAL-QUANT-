@@ -509,6 +509,33 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn('No validated snapshots are available to summarize.', page)
         self.assertIn('Clipboard access is unavailable in this browser context.', page)
 
+
+    def test_dashboard_snapshot_status_filter_exposes_all_healthy_stale_and_unavailable_states(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'id="snapshot-status-filter"',
+            '<option value="all">All statuses</option>',
+            '<option value="ok">Healthy</option>',
+            '<option value="stale">Stale</option>',
+            '<option value="unavailable">Unavailable / error</option>',
+            'snapshotStatusFilter.addEventListener("change"',
+            'filterStatus=snapshotStatusFilter.value',
+            'status.state==="error"||status.state==="unavailable"',
+        ):
+            self.assertIn(marker, page)
+
+    def test_dashboard_snapshot_status_filter_combines_with_search_without_network_calls(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        start = page.index("function render(results,statuses)")
+        end = page.index("var lastResults=", start)
+        renderer = page[start:end]
+        self.assertIn("matchesQuery", renderer)
+        self.assertIn("matchesStatus", renderer)
+        self.assertIn("card.hidden=!(matchesQuery&&matchesStatus)", renderer)
+        self.assertIn("activeFilters.join", renderer)
+        self.assertNotIn("fetch(", renderer)
+        self.assertNotIn("innerHTML", renderer)
+
 if __name__ == "__main__":
     unittest.main()
 
