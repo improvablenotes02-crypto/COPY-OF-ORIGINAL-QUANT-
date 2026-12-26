@@ -199,7 +199,7 @@
     if(name==="risk")return (data.portfolio===null||isRecord(data.portfolio))&&isRecord(data.per_symbol)?"":"invalid portfolio or per-symbol risk record";
     if(name==="runtimes"||name==="market"||name==="signals")return Object.keys(data).every(function(symbol){return isRecord(data[symbol]);})?"":"invalid per-symbol snapshot record";
     if(name==="errors")return Array.isArray(data.errors)&&data.errors.every(function(entry){return isRecord(entry);})?"":"invalid errors list or error record";
-    if(name==="orders")return Object.keys(data).every(function(symbol){var item=data[symbol];return isRecord(item)&&finiteNumber(item.count)&&item.count>=item.intents.length&&Array.isArray(item.intents)&&item.intents.every(function(intent){return isRecord(intent);});})?"":"invalid per-symbol paper order-intent record";
+    if(name==="orders")return Object.keys(data).every(function(symbol){var item=data[symbol];return isRecord(item)&&Array.isArray(item.intents)&&finiteNumber(item.count)&&item.count>=item.intents.length&&item.intents.every(function(intent){return isRecord(intent);});})?"":"invalid per-symbol paper order-intent record";
     return "unknown endpoint contract";
   }
   function displaySnapshot(name,results){
