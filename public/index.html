@@ -21,6 +21,7 @@
     .connection-actions button{padding:8px 13px;border:1px solid var(--line);border-radius:8px;background:#1b2b3e;color:var(--text);font:inherit;cursor:pointer}
     .connection-actions button:disabled{opacity:.45;cursor:not-allowed}
     .connection-state{color:var(--amber);font-size:13px}
+    .snapshot-filter-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.45fr);gap:10px;align-items:end;margin-top:12px}.snapshot-filter-controls label{display:block;font-size:12px;color:var(--muted);font-weight:700}.snapshot-filter-controls input,.snapshot-filter-controls select{width:100%;min-height:42px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#0b111a;color:var(--text);font:inherit}@media(max-width:520px){.snapshot-filter-controls{grid-template-columns:1fr}}
     .snapshot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
     .snapshot-grid>div{min-width:0;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
     .snapshot-grid strong,.snapshot-grid span,.snapshot-grid small{display:block;overflow-wrap:anywhere}.snapshot-card.error{border-color:#8a4b43}.snapshot-card.stale{border-color:#8a6b35}.snapshot-meta{margin-top:7px;color:var(--muted);font-size:11px}.snapshot-card.error .snapshot-meta{color:#f0aaa0}.snapshot-card.stale .snapshot-meta{color:var(--amber)}
@@ -129,7 +130,7 @@
     </div>
     <p id="api-connection-state" class="connection-state" role="status" aria-live="polite">Not connected. No runtime data is currently displayed.</p>
     <div class="connection-actions"><button type="button" id="copy-api-summary" disabled>Copy safe summary</button></div>
-    <div class="snapshot-filter"><label for="snapshot-filter-input">Filter dashboard snapshots</label><input id="snapshot-filter-input" type="search" autocomplete="off" placeholder="Search endpoint, status, or summary"><p id="snapshot-filter-count" role="status" aria-live="polite">Showing all 11 snapshot cards</p></div>
+    <div class="snapshot-filter"><div class="snapshot-filter-controls"><div><label for="snapshot-filter-input">Search dashboard snapshots</label><input id="snapshot-filter-input" type="search" maxlength="80" autocomplete="off" placeholder="Search endpoint, status, or summary"></div><div><label for="snapshot-status-filter">Filter by endpoint status</label><select id="snapshot-status-filter"><option value="all">All statuses</option><option value="ok">Healthy</option><option value="stale">Stale</option><option value="unavailable">Unavailable / error</option></select></div></div><p id="snapshot-filter-count" role="status" aria-live="polite">Showing all 11 snapshot cards</p></div>
     <div id="api-snapshot" class="snapshot-grid" aria-live="polite">
       <div><strong>Runtime</strong><span>Unavailable</span></div><div><strong>Feed health</strong><span>Unavailable</span></div><div><strong>Universe</strong><span>Unavailable</span></div><div><strong>Subscriptions</strong><span>Unavailable</span></div><div><strong>Performance</strong><span>Unavailable</span></div><div><strong>Open positions</strong><span>Unavailable</span></div>
     </div>
@@ -144,7 +145,7 @@
   var baseInput=document.getElementById("api-base"), tokenInput=document.getElementById("api-token");
   var state=document.getElementById("api-connection-state"), grid=document.getElementById("api-snapshot");
   var connect=document.getElementById("connect-api"), refresh=document.getElementById("refresh-api"), disconnect=document.getElementById("disconnect-api"), copySummary=document.getElementById("copy-api-summary");
-  var snapshotFilter=document.getElementById("snapshot-filter-input"),filterCount=document.getElementById("snapshot-filter-count"),filterQuery="";
+  var snapshotFilter=document.getElementById("snapshot-filter-input"),snapshotStatusFilter=document.getElementById("snapshot-status-filter"),filterCount=document.getElementById("snapshot-filter-count"),filterQuery="",filterStatus="all";
   var token="", base="", timer=null, active=false, inFlight=false, requestController=null, retryAttempt=0, manualRefreshRequested=false;
   var POLL_INTERVAL_MS=15000, MAX_BACKOFF_MS=60000;
   function nextBackoffDelay(){
@@ -277,12 +278,12 @@
       meta.textContent=status.state==="ok"?"Updated this poll"+timing:status.state==="stale"?"Stale · last successful browser receipt "+formatAge(status.ageMs)+" ago (client-observed)"+timing:status.state==="error"?"Unavailable · "+status.message+timing:"Unavailable";
       detail.className="snapshot-detail";detail.textContent=detailSnapshot(name,results);card.append(title,val,meta);if(detail.textContent)card.append(detail);
       var searchable=[item[0],name,status.state,val.textContent,meta.textContent,detail.textContent].join(" ").toLowerCase();
-      card.hidden=!!filterQuery&&searchable.indexOf(filterQuery)<0;grid.append(card);
+      var matchesQuery=!filterQuery||searchable.indexOf(filterQuery)>=0;var matchesStatus=filterStatus==="all"||(filterStatus==="unavailable"?(status.state==="error"||status.state==="unavailable"):status.state===filterStatus);\n      card.hidden=!(matchesQuery&&matchesStatus);grid.append(card);
     });
     var cards=Array.prototype.slice.call(grid.children),visible=cards.filter(function(card){return !card.hidden;}).length;
-    filterCount.textContent=filterQuery?"Showing "+visible+" of "+cards.length+" snapshot cards matching “"+filterQuery+"”.":"Showing all "+cards.length+" snapshot cards";
+    var activeFilters=[];if(filterQuery)activeFilters.push("search “"+filterQuery+"”");if(filterStatus!=="all")activeFilters.push(filterStatus==="ok"?"healthy":filterStatus==="stale"?"stale":"unavailable / error");filterCount.textContent=activeFilters.length?"Showing "+visible+" of "+cards.length+" snapshot cards for "+activeFilters.join(" and ")+".":"Showing all "+cards.length+" snapshot cards";
   }
-  snapshotFilter.addEventListener("input",function(){filterQuery=snapshotFilter.value.trim().toLowerCase().slice(0,80);render(lastResults,lastStatuses);});
+  snapshotFilter.addEventListener("input",function(){filterQuery=snapshotFilter.value.trim().toLowerCase().slice(0,80);render(lastResults,lastStatuses);});\n  snapshotStatusFilter.addEventListener("change",function(){filterStatus=snapshotStatusFilter.value;render(lastResults,lastStatuses);});
   var lastResults={},lastLatencies={},lastSuccessAt={},lastStatuses={},generation=0;
   function buildSafeSummary(results,statuses){
     var specs=[["Runtime","health"],["Universe","universe"],["Subscriptions","subscriptions"],["Performance","performance"],["Open positions","positions"],["Account","account"],["Risk","risk"],["Runtime status","runtimes"],["Market state","market"],["Signals","signals"],["Monitoring errors","errors"]];
