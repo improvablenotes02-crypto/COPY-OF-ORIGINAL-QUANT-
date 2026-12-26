@@ -395,7 +395,7 @@ class VercelPaperDashboardTests(unittest.TestCase):
     def test_dashboard_exposes_additional_read_only_runtime_market_signal_and_error_snapshots(self):
         page = (ROOT / "public" / "index.html").read_text()
         for marker in (
-            'var endpoints=["health","universe","subscriptions","performance","positions","account","risk","runtimes","market","signals","errors"];',
+            'var endpoints=["health","universe","subscriptions","performance","positions","account","risk","runtimes","market","signals","errors","orders"];',
             'name==="runtimes"', 'name==="market"', 'name==="signals"',
             'name==="errors"', '["Runtime status","runtimes"]',
             '["Market state","market"]', '["Signals","signals"]',
@@ -535,6 +535,20 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn("activeFilters.join", renderer)
         self.assertNotIn("fetch(", renderer)
         self.assertNotIn("innerHTML", renderer)
+
+    def test_dashboard_displays_validated_read_only_paper_order_intents(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in ('"orders"','if(name==="orders")return Object.keys(data).every','invalid per-symbol paper order-intent record','Paper order intents','"Paper order intents","orders"','paper order intents · ','No paper order intents reported'):
+            self.assertIn(marker, page)
+        start = page.index('if(name==="orders")return Object.keys(data).every')
+        end = page.index('return "unknown endpoint contract"', start)
+        contract = page[start:end]
+        self.assertIn('Array.isArray(item.intents)', contract)
+        self.assertIn('isRecord(intent)', contract)
+        poll = page[page.index('async function poll()'):page.index('function stop(clear)')]
+        self.assertIn('method:"GET"', poll)
+        self.assertNotIn('method:"POST"', poll)
+
 
 if __name__ == "__main__":
     unittest.main()

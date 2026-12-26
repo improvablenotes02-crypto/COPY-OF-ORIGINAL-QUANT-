@@ -130,7 +130,7 @@
     </div>
     <p id="api-connection-state" class="connection-state" role="status" aria-live="polite">Not connected. No runtime data is currently displayed.</p>
     <div class="connection-actions"><button type="button" id="copy-api-summary" disabled>Copy safe summary</button></div>
-    <div class="snapshot-filter"><div class="snapshot-filter-controls"><div><label for="snapshot-filter-input">Search dashboard snapshots</label><input id="snapshot-filter-input" type="search" maxlength="80" autocomplete="off" placeholder="Search endpoint, status, or summary"></div><div><label for="snapshot-status-filter">Filter by endpoint status</label><select id="snapshot-status-filter"><option value="all">All statuses</option><option value="ok">Healthy</option><option value="stale">Stale</option><option value="unavailable">Unavailable / error</option></select></div></div><p id="snapshot-filter-count" role="status" aria-live="polite">Showing all 11 snapshot cards</p></div>
+    <div class="snapshot-filter"><div class="snapshot-filter-controls"><div><label for="snapshot-filter-input">Search dashboard snapshots</label><input id="snapshot-filter-input" type="search" maxlength="80" autocomplete="off" placeholder="Search endpoint, status, or summary"></div><div><label for="snapshot-status-filter">Filter by endpoint status</label><select id="snapshot-status-filter"><option value="all">All statuses</option><option value="ok">Healthy</option><option value="stale">Stale</option><option value="unavailable">Unavailable / error</option></select></div></div><p id="snapshot-filter-count" role="status" aria-live="polite">Showing all 12 snapshot cards</p></div>
     <div id="api-snapshot" class="snapshot-grid" aria-live="polite">
       <div><strong>Runtime</strong><span>Unavailable</span></div><div><strong>Feed health</strong><span>Unavailable</span></div><div><strong>Universe</strong><span>Unavailable</span></div><div><strong>Subscriptions</strong><span>Unavailable</span></div><div><strong>Performance</strong><span>Unavailable</span></div><div><strong>Open positions</strong><span>Unavailable</span></div>
     </div>
@@ -163,7 +163,7 @@
       },delay);
     }
   }
-  var endpoints=["health","universe","subscriptions","performance","positions","account","risk","runtimes","market","signals","errors"];
+  var endpoints=["health","universe","subscriptions","performance","positions","account","risk","runtimes","market","signals","errors","orders"];
   function safeBase(value){
     var u=new URL(value);
     if(u.protocol!=="https:" && !(u.protocol==="http:" && ["localhost","127.0.0.1","[::1]"].indexOf(u.hostname)>=0)) throw new Error("Use HTTPS, or a localhost development endpoint.");
@@ -199,6 +199,7 @@
     if(name==="risk")return (data.portfolio===null||isRecord(data.portfolio))&&isRecord(data.per_symbol)?"":"invalid portfolio or per-symbol risk record";
     if(name==="runtimes"||name==="market"||name==="signals")return Object.keys(data).every(function(symbol){return isRecord(data[symbol]);})?"":"invalid per-symbol snapshot record";
     if(name==="errors")return Array.isArray(data.errors)&&data.errors.every(function(entry){return isRecord(entry);})?"":"invalid errors list or error record";
+    if(name==="orders")return Object.keys(data).every(function(symbol){var item=data[symbol];return isRecord(item)&&finiteNumber(item.count)&&item.count>=0&&Array.isArray(item.intents)&&item.intents.every(function(intent){return isRecord(intent);});})?"":"invalid per-symbol paper order-intent record";
     return "unknown endpoint contract";
   }
   function displaySnapshot(name,results){
@@ -227,6 +228,7 @@
     if(name==="market")return Object.keys(data).length+" market-state records";
     if(name==="signals")return Object.keys(data).filter(function(symbol){var item=data[symbol]||{};return !!item.signal||(Array.isArray(item.signals)&&item.signals.length>0);}).length+" symbols with signal data";
     if(name==="errors")return data.errors.length+" reported monitoring errors";
+    if(name==="orders"){var intentCount=Object.keys(data).reduce(function(total,symbol){return total+data[symbol].intents.length;},0);return intentCount+" paper order intents · "+Object.keys(data).length+" symbols";}
     return "Snapshot available";
   }
   function detailSnapshot(name,results){
@@ -264,10 +266,14 @@
       var sources=data.errors.slice(0,3).map(function(entry){return String(entry.source||"unspecified source");});
       return data.errors.length?("Sources: "+sources.join(", ")+(data.errors.length>3?" · +"+(data.errors.length-3)+" more":"")):"No monitoring errors reported";
     }
+    if(name==="orders"){
+      var orderSymbols=Object.keys(data).filter(function(symbol){return data[symbol].intents.length>0;}).sort();
+      return orderSymbols.length?"Intent symbols: "+orderSymbols.slice(0,4).join(", ")+(orderSymbols.length>4?" · +"+(orderSymbols.length-4)+" more":""):"No paper order intents reported";
+    }
     return "";
   }
   function render(results,statuses){
-    var specs=[["Runtime","health"],["Universe","universe"],["Subscriptions","subscriptions"],["Performance","performance"],["Open positions","positions"],["Account","account"],["Risk","risk"],["Runtime status","runtimes"],["Market state","market"],["Signals","signals"],["Monitoring errors","errors"]];
+    var specs=[["Runtime","health"],["Universe","universe"],["Subscriptions","subscriptions"],["Performance","performance"],["Open positions","positions"],["Account","account"],["Risk","risk"],["Runtime status","runtimes"],["Market state","market"],["Signals","signals"],["Monitoring errors","errors"],["Paper order intents","orders"]];
     grid.replaceChildren();
     copySummary.disabled=Object.keys(results).length===0;
     specs.forEach(function(item){
@@ -286,7 +292,7 @@
   snapshotFilter.addEventListener("input",function(){filterQuery=snapshotFilter.value.trim().toLowerCase().slice(0,80);render(lastResults,lastStatuses);});\n  snapshotStatusFilter.addEventListener("change",function(){filterStatus=snapshotStatusFilter.value;render(lastResults,lastStatuses);});
   var lastResults={},lastLatencies={},lastSuccessAt={},lastStatuses={},generation=0;
   function buildSafeSummary(results,statuses){
-    var specs=[["Runtime","health"],["Universe","universe"],["Subscriptions","subscriptions"],["Performance","performance"],["Open positions","positions"],["Account","account"],["Risk","risk"],["Runtime status","runtimes"],["Market state","market"],["Signals","signals"],["Monitoring errors","errors"]];
+    var specs=[["Runtime","health"],["Universe","universe"],["Subscriptions","subscriptions"],["Performance","performance"],["Open positions","positions"],["Account","account"],["Risk","risk"],["Runtime status","runtimes"],["Market state","market"],["Signals","signals"],["Monitoring errors","errors"],["Paper order intents","orders"]];
     var lines=["QuantEngine read-only dashboard summary","Client observed: "+new Date().toISOString(),"Values below are display summaries, not raw API payloads or source timestamps."];
     specs.forEach(function(item){var name=item[1],status=statuses[name]||{state:"unavailable"};lines.push(item[0]+" ["+status.state+"]: "+displaySnapshot(name,results));var detail=detailSnapshot(name,results);if(detail)lines.push("  "+detail);if(status.state==="stale")lines.push("  Last successful browser receipt: "+formatAge(status.ageMs)+" ago (client-observed)");if(status.state==="error")lines.push("  Endpoint unavailable: "+String(status.message||"request failed"));});
     return lines.join("\n");
