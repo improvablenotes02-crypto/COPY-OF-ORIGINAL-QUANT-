@@ -540,3 +540,25 @@ if __name__ == "__main__":
         ):
             self.assertIn(marker, page)
 
+
+    def test_dashboard_snapshot_filter_is_accessible_and_filters_rendered_cards(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        for marker in (
+            'id="snapshot-filter-input" type="search"',
+            'for="snapshot-filter-input"',
+            'id="snapshot-filter-count" role="status" aria-live="polite"',
+            'snapshotFilter.addEventListener("input"',
+            'filterQuery=snapshotFilter.value.trim().toLowerCase().slice(0,80)',
+            'card.hidden=!!filterQuery&&searchable.indexOf(filterQuery)<0',
+            'Showing all ',
+            'Showing "+visible+" of "+cards.length',
+        ):
+            self.assertIn(marker, page)
+
+    def test_dashboard_snapshot_filter_uses_text_content_not_html_injection(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        start = page.index('snapshotFilter.addEventListener("input"')
+        end = page.index("var lastResults=", start)
+        handler = page[start:end]
+        self.assertNotIn("innerHTML", handler)
+        self.assertIn("render(lastResults,lastStatuses)", handler)
