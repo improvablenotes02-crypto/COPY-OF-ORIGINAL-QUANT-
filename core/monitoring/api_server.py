@@ -420,9 +420,12 @@ def _orders_snapshot(engine):
 
         intents = list(getattr(runtime, "executed_intents", ()) or ())
 
+        # Keep the monitoring payload bounded while preserving the
+        # authoritative total. The dashboard only needs recent PAPER
+        # intent context; this endpoint never exposes exchange orders.
         out[symbol] = {
             "count": len(intents),
-            "intents": _json_safe(intents),
+            "intents": _json_safe(intents[-20:]),
         }
 
     return out

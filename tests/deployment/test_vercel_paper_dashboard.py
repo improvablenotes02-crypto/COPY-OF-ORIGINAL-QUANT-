@@ -544,6 +544,7 @@ class VercelPaperDashboardTests(unittest.TestCase):
         end = page.index('return "unknown endpoint contract"', start)
         contract = page[start:end]
         self.assertIn('Array.isArray(item.intents)', contract)
+        self.assertIn("item.count>=item.intents.length", contract)
         self.assertIn('isRecord(intent)', contract)
         poll = page[page.index('async function poll()'):page.index('function stop(clear)')]
         self.assertIn('method:"GET"', poll)

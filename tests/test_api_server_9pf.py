@@ -288,6 +288,21 @@ class TestReadEndpoints(ApiServerTestCase):
         b = self._expect_200("/orders")
         self.assertEqual(b["BTCUSDT"]["intents"][0]["order_id"], "o1")
 
+    def test_orders_snapshot_bounds_intent_payload_and_preserves_total_count(self):
+        runtime = self.engine.runtimes["btc"]
+        runtime.executed_intents = [
+            {"order_id": "o%d" % index, "side": "BUY"}
+            for index in range(25)
+        ]
+
+        body = self._expect_200("/orders")
+        snapshot = body["BTCUSDT"]
+
+        self.assertEqual(snapshot["count"], 25)
+        self.assertEqual(len(snapshot["intents"]), 20)
+        self.assertEqual(snapshot["intents"][0]["order_id"], "o5")
+        self.assertEqual(snapshot["intents"][-1]["order_id"], "o24")
+
     def test_account(self):
         b = self._expect_200("/account")
         self.assertEqual(b["sum_balance"], 99000.0)

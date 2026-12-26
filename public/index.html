@@ -199,7 +199,7 @@
     if(name==="risk")return (data.portfolio===null||isRecord(data.portfolio))&&isRecord(data.per_symbol)?"":"invalid portfolio or per-symbol risk record";
     if(name==="runtimes"||name==="market"||name==="signals")return Object.keys(data).every(function(symbol){return isRecord(data[symbol]);})?"":"invalid per-symbol snapshot record";
     if(name==="errors")return Array.isArray(data.errors)&&data.errors.every(function(entry){return isRecord(entry);})?"":"invalid errors list or error record";
-    if(name==="orders")return Object.keys(data).every(function(symbol){var item=data[symbol];return isRecord(item)&&finiteNumber(item.count)&&item.count>=0&&Array.isArray(item.intents)&&item.intents.every(function(intent){return isRecord(intent);});})?"":"invalid per-symbol paper order-intent record";
+    if(name==="orders")return Object.keys(data).every(function(symbol){var item=data[symbol];return isRecord(item)&&finiteNumber(item.count)&&item.count>=item.intents.length&&Array.isArray(item.intents)&&item.intents.every(function(intent){return isRecord(intent);});})?"":"invalid per-symbol paper order-intent record";
     return "unknown endpoint contract";
   }
   function displaySnapshot(name,results){
@@ -228,7 +228,7 @@
     if(name==="market")return Object.keys(data).length+" market-state records";
     if(name==="signals")return Object.keys(data).filter(function(symbol){var item=data[symbol]||{};return !!item.signal||(Array.isArray(item.signals)&&item.signals.length>0);}).length+" symbols with signal data";
     if(name==="errors")return data.errors.length+" reported monitoring errors";
-    if(name==="orders"){var intentCount=Object.keys(data).reduce(function(total,symbol){return total+data[symbol].intents.length;},0);return intentCount+" paper order intents · "+Object.keys(data).length+" symbols";}
+    if(name==="orders"){var intentCount=Object.keys(data).reduce(function(total,symbol){return total+data[symbol].count;},0);return intentCount+" paper order intents · "+Object.keys(data).length+" symbols";}
     return "Snapshot available";
   }
   function detailSnapshot(name,results){
