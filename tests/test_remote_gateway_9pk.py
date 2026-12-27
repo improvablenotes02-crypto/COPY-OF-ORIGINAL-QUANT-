@@ -303,6 +303,20 @@ class TestAuthorization(GatewayTestCase):
         self.assertEqual(body["lifecycle_state"], "RUNNING")
         self.lifecycle.stop()
 
+    def test_get_control_cannot_execute_lifecycle_command(self):
+        # The route registry permits only POST /control. A CONTROL
+        # principal must not bypass that method check with a GET body.
+        self.lifecycle.stop()
+        self.assertFalse(self.engine.started)
+        status, body, _ = _req(
+            self.port, "GET", "/control", CONTROL_TOKEN,
+            {"command": "start"},
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(body["error"], "forbidden")
+        self.assertEqual(body["detail"], "control route requires POST")
+        self.assertFalse(self.engine.started)
+
     def test_control_cannot_emergency_stop(self):
         status, body, _ = _req(
             self.port, "POST", "/control", CONTROL_TOKEN,

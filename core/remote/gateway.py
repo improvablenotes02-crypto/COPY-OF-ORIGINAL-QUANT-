@@ -348,6 +348,21 @@ class _GatewayHandler(BaseHTTPRequestHandler):
         cfg = self.config
 
         if path == "/control":
+            if method != "POST":
+                self._audit(
+                    correlation_id=conn_id, role=role, remote=remote,
+                    kind="authz", method=method, path=path,
+                    result="denied",
+                    failure="control route requires POST",
+                )
+                _json_resp(
+                    self, 403,
+                    {"error": "forbidden",
+                     "detail": "control route requires POST"},
+                    headers={"X-Request-ID": conn_id, "Allow": "POST"},
+                )
+                return
+
             body = self._read_body()
             if not isinstance(body, dict) or "command" not in body:
                 self._audit(
