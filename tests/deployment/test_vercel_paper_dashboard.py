@@ -626,3 +626,19 @@ if __name__ == "__main__":
         handler = page[start:end]
         self.assertNotIn("innerHTML", handler)
         self.assertIn("render(lastResults,lastStatuses)", handler)
+    def test_dashboard_connection_preflight_matches_same_origin_csp_policy(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        config = json.loads((ROOT / "vercel.json").read_text())
+        csp = next(
+            header["value"]
+            for entry in config["headers"]
+            for header in entry["headers"]
+            if header["key"] == "Content-Security-Policy"
+        )
+        self.assertIn("connect-src 'self'", csp)
+        self.assertIn('var u=new URL(value,window.location.origin)', page)
+        self.assertIn('if(u.origin!==window.location.origin)', page)
+        self.assertIn("cross-origin API connections are blocked by this dashboard's Content Security Policy", page)
+        self.assertIn('placeholder="https://your-dashboard.example/api/monitoring"', page)
+        self.assertIn('Use a same-origin HTTPS monitoring proxy', page)
+

@@ -120,10 +120,10 @@
 
   <section class="section" id="runtime-connection" aria-labelledby="runtime-connection-title">
     <h2 id="runtime-connection-title">Live backend connection</h2>
-    <p class="section-intro">Optional authenticated read-only snapshots connection to the QuantEngine monitoring API. The page never stores credentials or sends control, risk-policy, or order-writing requests. Use a trusted HTTPS endpoint or same-origin reverse proxy; the backend remains the source of truth.</p>
+    <p class="section-intro">Optional authenticated read-only snapshots connection to the QuantEngine monitoring API. The page never stores credentials or sends control, risk-policy, or order-writing requests. Use a same-origin HTTPS monitoring proxy; cross-origin API requests are blocked by this dashboard's Content Security Policy.</p>
     <div class="connection-form">
       <label for="api-base">Monitoring API base URL</label>
-      <input id="api-base" type="url" inputmode="url" placeholder="https://monitor.example.com" autocomplete="url">
+      <input id="api-base" type="url" inputmode="url" placeholder="https://your-dashboard.example/api/monitoring" autocomplete="url">
       <label for="api-token">Bearer token (memory only)</label>
       <input id="api-token" type="password" autocomplete="off" spellcheck="false">
       <div class="connection-actions"><button type="button" id="connect-api">Connect</button><button type="button" id="refresh-api" disabled>Refresh now</button><button type="button" id="disconnect-api" disabled>Disconnect</button></div>
@@ -165,7 +165,8 @@
   }
   var endpoints=["health","universe","subscriptions","performance","positions","account","risk","runtimes","market","signals","errors","orders"];
   function safeBase(value){
-    var u=new URL(value);
+    var u=new URL(value,window.location.origin);
+    if(u.origin!==window.location.origin) throw new Error("Use a same-origin monitoring proxy; cross-origin API connections are blocked by this dashboard's Content Security Policy.");
     if(u.protocol!=="https:" && !(u.protocol==="http:" && ["localhost","127.0.0.1","[::1]"].indexOf(u.hostname)>=0)) throw new Error("Use HTTPS, or a localhost development endpoint.");
     if(u.username||u.password||u.search||u.hash) throw new Error("API URL must not contain credentials, query parameters, or fragments.");
     return u.href.replace(/\/+$/,"");
