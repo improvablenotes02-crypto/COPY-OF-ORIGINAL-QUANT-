@@ -563,6 +563,16 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertIn('recent retained across', detail)
         self.assertIn('data[symbol].count', detail)
 
+
+    def test_paper_order_intent_empty_state_distinguishes_no_symbols_from_zero_intents(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        display = page[page.index("function displaySnapshot"):page.index("function detailSnapshot")]
+        detail = page[page.index("function detailSnapshot"):page.index("function render")]
+        self.assertIn('orderSymbols+" of "+monitoredSymbols+" symbols active"', display)
+        self.assertIn('No paper order intents reported across "+monitoredSymbols.length+" monitored symbols', detail)
+        self.assertIn('"No monitored symbols returned"', detail)
+        self.assertIn('recent retained across "+monitoredSymbols.length+" symbols', detail)
+
 if __name__ == "__main__":
     unittest.main()
 
