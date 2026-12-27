@@ -552,6 +552,17 @@ class VercelPaperDashboardTests(unittest.TestCase):
         self.assertNotIn('method:"POST"', poll)
 
 
+    def test_paper_order_intent_detail_distinguishes_total_from_recent_retained(self):
+        page = (ROOT / "public" / "index.html").read_text()
+        start = page.index("function detailSnapshot")
+        end = page.index("function render", start)
+        detail = page[start:end]
+        self.assertIn('data[symbol].count>0', detail)
+        self.assertIn('var totalIntents=', detail)
+        self.assertIn('var recentIntents=', detail)
+        self.assertIn('recent retained across', detail)
+        self.assertIn('data[symbol].count', detail)
+
 if __name__ == "__main__":
     unittest.main()
 
