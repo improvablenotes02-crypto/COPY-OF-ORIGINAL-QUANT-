@@ -228,7 +228,7 @@
     if(name==="market")return Object.keys(data).length+" market-state records";
     if(name==="signals")return Object.keys(data).filter(function(symbol){var item=data[symbol]||{};return !!item.signal||(Array.isArray(item.signals)&&item.signals.length>0);}).length+" symbols with signal data";
     if(name==="errors")return data.errors.length+" reported monitoring errors";
-    if(name==="orders"){var intentCount=Object.keys(data).reduce(function(total,symbol){return total+data[symbol].count;},0);return intentCount+" paper order intents · "+Object.keys(data).length+" symbols";}
+    if(name==="orders"){var orderSymbols=Object.keys(data).filter(function(symbol){return data[symbol].count>0;}).length;var monitoredSymbols=Object.keys(data).length;var intentCount=Object.keys(data).reduce(function(total,symbol){return total+data[symbol].count;},0);return intentCount+" paper order intents · "+orderSymbols+" of "+monitoredSymbols+" symbols active";}
     return "Snapshot available";
   }
   function detailSnapshot(name,results){
@@ -267,11 +267,12 @@
       return data.errors.length?("Sources: "+sources.join(", ")+(data.errors.length>3?" · +"+(data.errors.length-3)+" more":"")):"No monitoring errors reported";
     }
     if(name==="orders"){
-      var orderSymbols=Object.keys(data).filter(function(symbol){return data[symbol].count>0;}).sort();
-      var totalIntents=Object.keys(data).reduce(function(total,symbol){return total+data[symbol].count;},0);
-      var recentIntents=Object.keys(data).reduce(function(total,symbol){return total+data[symbol].intents.length;},0);
-      var symbolSummary=orderSymbols.length?"Intent symbols: "+orderSymbols.slice(0,4).map(function(symbol){return symbol+" ("+data[symbol].count+")";}).join(", ")+(orderSymbols.length>4?" · +"+(orderSymbols.length-4)+" more":""):"No paper order intents reported";
-      return symbolSummary+" · "+totalIntents+" total; "+recentIntents+" recent retained across "+Object.keys(data).length+" symbols";
+      var monitoredSymbols=Object.keys(data);
+      var orderSymbols=monitoredSymbols.filter(function(symbol){return data[symbol].count>0;}).sort();
+      var totalIntents=monitoredSymbols.reduce(function(total,symbol){return total+data[symbol].count;},0);
+      var recentIntents=monitoredSymbols.reduce(function(total,symbol){return total+data[symbol].intents.length;},0);
+      var symbolSummary=orderSymbols.length?"Intent symbols: "+orderSymbols.slice(0,4).map(function(symbol){return symbol+" ("+data[symbol].count+")";}).join(", ")+(orderSymbols.length>4?" · +"+(orderSymbols.length-4)+" more":""):(monitoredSymbols.length?"No paper order intents reported across "+monitoredSymbols.length+" monitored symbols":"No monitored symbols returned");
+      return symbolSummary+" · "+totalIntents+" total; "+recentIntents+" recent retained across "+monitoredSymbols.length+" symbols";
     }
     return "";
   }
