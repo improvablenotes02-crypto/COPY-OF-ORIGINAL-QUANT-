@@ -267,8 +267,11 @@
       return data.errors.length?("Sources: "+sources.join(", ")+(data.errors.length>3?" · +"+(data.errors.length-3)+" more":"")):"No monitoring errors reported";
     }
     if(name==="orders"){
-      var orderSymbols=Object.keys(data).filter(function(symbol){return data[symbol].intents.length>0;}).sort();
-      return orderSymbols.length?"Intent symbols: "+orderSymbols.slice(0,4).join(", ")+(orderSymbols.length>4?" · +"+(orderSymbols.length-4)+" more":""):"No paper order intents reported";
+      var orderSymbols=Object.keys(data).filter(function(symbol){return data[symbol].count>0;}).sort();
+      var totalIntents=Object.keys(data).reduce(function(total,symbol){return total+data[symbol].count;},0);
+      var recentIntents=Object.keys(data).reduce(function(total,symbol){return total+data[symbol].intents.length;},0);
+      var symbolSummary=orderSymbols.length?"Intent symbols: "+orderSymbols.slice(0,4).map(function(symbol){return symbol+" ("+data[symbol].count+")";}).join(", ")+(orderSymbols.length>4?" · +"+(orderSymbols.length-4)+" more":""):"No paper order intents reported";
+      return symbolSummary+" · "+totalIntents+" total; "+recentIntents+" recent retained across "+Object.keys(data).length+" symbols";
     }
     return "";
   }
