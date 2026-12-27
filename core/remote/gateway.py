@@ -194,6 +194,13 @@ def _text_resp(handler, status, content, content_type, headers=None):
         pass
 
 
+class _NoRedirectHandler(_urlrequest.HTTPRedirectHandler):
+    """Prevent local Control API credentials crossing redirect origins."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class _GatewayHandler(BaseHTTPRequestHandler):
     """One request. Class attributes are bound by the server."""
 
@@ -465,10 +472,18 @@ class _GatewayHandler(BaseHTTPRequestHandler):
             url, data=data, headers=headers, method=method
         )
         try:
-            with _urlrequest.urlopen(req, timeout=cfg.local_timeout) as resp:  # nosec B310 (scheme validated above)
+            # Do not follow redirects: the local bearer token is scoped to
+            # the configured Control API origin and must never be forwarded
+            # to a redirect destination.
+            opener = _urlrequest.build_opener(_NoRedirectHandler())
+            with opener.open(req, timeout=cfg.local_timeout) as resp:
                 raw = resp.read()
                 status = resp.status
         except _urlerror.HTTPError as exc:
+            if 300 <= exc.code < 400:
+                log.warning("Control API redirect refused (status %s)", exc.code)
+                return 502, {"error": "bad_gateway",
+                             "detail": "Control API redirect refused"}
             raw = exc.read()
             status = exc.code
         except Exception as exc:
