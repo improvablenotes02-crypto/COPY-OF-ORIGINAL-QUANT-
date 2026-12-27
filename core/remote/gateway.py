@@ -228,10 +228,10 @@ class _GatewayHandler(BaseHTTPRequestHandler):
         return parts[1].strip()
 
     def _read_body(self):
+        # The control boundary validates framing and size before reading.
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0:
             return {}
-        length = min(length, self.body_limit)
         try:
             raw = self.rfile.read(length)
         except Exception:
@@ -361,6 +361,30 @@ class _GatewayHandler(BaseHTTPRequestHandler):
                      "detail": "control route requires POST"},
                     headers={"X-Request-ID": conn_id, "Allow": "POST"},
                 )
+                return
+
+            # Accept only one bounded Content-Length body; reject ambiguous
+            # framing before consuming bytes or dispatching a lifecycle command.
+            transfer_encoding = self.headers.get("Transfer-Encoding")
+            content_lengths = self.headers.get_all("Content-Length", [])
+            if transfer_encoding or len(content_lengths) > 1:
+                _json_resp(self, 400,
+                    {"error": "bad_request",
+                     "detail": "unsupported or ambiguous request framing"},
+                    headers={"X-Request-ID": conn_id})
+                return
+            raw_length = content_lengths[0].strip() if content_lengths else "0"
+            if (not raw_length.isascii() or not raw_length.isdigit()
+                    or len(raw_length) > 10):
+                _json_resp(self, 400,
+                    {"error": "bad_request", "detail": "invalid Content-Length"},
+                    headers={"X-Request-ID": conn_id})
+                return
+            if int(raw_length) > self.body_limit:
+                _json_resp(self, 413,
+                    {"error": "payload_too_large",
+                     "detail": "control request body exceeds limit"},
+                    headers={"X-Request-ID": conn_id})
                 return
 
             body = self._read_body()

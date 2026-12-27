@@ -347,6 +347,45 @@ class TestAuthorization(GatewayTestCase):
         self.assertEqual(status, 400)
         self.assertEqual(body["error"], "bad_request")
 
+    def test_oversized_control_body_is_rejected_without_execution(self):
+        self.lifecycle.stop()
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("POST", "/control", headers={
+            "Authorization": "Bearer %s" % CONTROL_TOKEN,
+            "Content-Length": "65537",
+        })
+        resp = conn.getresponse()
+        body = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        self.assertEqual(resp.status, 413)
+        self.assertEqual(body["error"], "payload_too_large")
+        self.assertFalse(self.engine.started)
+
+    def test_transfer_encoding_control_body_is_rejected(self):
+        self.lifecycle.stop()
+        status, body, _ = _req(
+            self.port, "POST", "/control", CONTROL_TOKEN, {"command": "start"},
+            headers={"Transfer-Encoding": "chunked"},
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "bad_request")
+        self.assertFalse(self.engine.started)
+
+    def test_duplicate_content_length_is_rejected(self):
+        self.lifecycle.stop()
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.putrequest("POST", "/control")
+        conn.putheader("Authorization", "Bearer %s" % CONTROL_TOKEN)
+        conn.putheader("Content-Length", "2")
+        conn.putheader("Content-Length", "2")
+        conn.endheaders()
+        resp = conn.getresponse()
+        body = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        self.assertEqual(resp.status, 400)
+        self.assertEqual(body["error"], "bad_request")
+        self.assertFalse(self.engine.started)
+
 
 class TestCorrelationId(GatewayTestCase):
 
