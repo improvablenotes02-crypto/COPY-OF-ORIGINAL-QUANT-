@@ -488,19 +488,23 @@ class _GatewayHandler(BaseHTTPRequestHandler):
             # to a redirect destination.
             opener = _urlrequest.build_opener(_NoRedirectHandler())
             with opener.open(req, timeout=cfg.local_timeout) as resp:
-                raw = resp.read()
+                raw = resp.read(cfg.max_response_bytes + 1)
                 status = resp.status
         except _urlerror.HTTPError as exc:
             if 300 <= exc.code < 400:
                 log.warning("Control API redirect refused (status %s)", exc.code)
                 return 502, {"error": "bad_gateway",
                              "detail": "Control API redirect refused"}
-            raw = exc.read()
+            raw = exc.read(cfg.max_response_bytes + 1)
             status = exc.code
         except Exception as exc:
             log.warning("Control API forward failed: %s", exc)
             return 502, {"error": "bad_gateway",
                          "detail": "Control API unreachable"}
+        if len(raw) > cfg.max_response_bytes:
+            log.warning("Control API response exceeded configured limit")
+            return 502, {"error": "bad_gateway",
+                         "detail": "Control API response exceeds size limit"}
         text = raw.decode("utf-8", errors="replace") if raw else ""
         if text:
             try:
@@ -604,6 +608,7 @@ class GatewayConfig:
         rate_max=60,
         rate_window=60.0,
         local_timeout=5.0,
+        max_response_bytes=1048576,
         audit=None,
         require_tls=True,
     ):
@@ -618,6 +623,7 @@ class GatewayConfig:
         self.rate_max = int(rate_max)
         self.rate_window = float(rate_window)
         self.local_timeout = float(local_timeout)
+        self.max_response_bytes = max(1, int(max_response_bytes))
         self.audit = audit
         self.require_tls = require_tls
 
