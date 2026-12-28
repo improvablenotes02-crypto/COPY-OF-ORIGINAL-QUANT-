@@ -423,10 +423,17 @@ class _GatewayHandler(BaseHTTPRequestHandler):
             command = body.get("command")
             required = roles.command_required_role(command)
             if required is None or not roles.satisfies(role, required):
+                # Never persist arbitrary caller-controlled command text:
+                # malformed values may contain credentials or other secrets.
+                audit_command = (
+                    command if isinstance(command, str)
+                    and command in roles.CONTROL_COMMAND_ROLE
+                    else "<unrecognized>"
+                )
                 self._audit(
                     correlation_id=conn_id, role=role, remote=remote,
                     kind="authz", method=method, path=path,
-                    command=command, result="denied",
+                    command=audit_command, result="denied",
                     failure="principal role lacks permission "
                             "for this command",
                 )
