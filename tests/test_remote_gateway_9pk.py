@@ -31,6 +31,8 @@ No network/exchange is involved.
 
 import http.client
 import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 import os
 import shutil
 import ssl
@@ -47,6 +49,7 @@ from core.remote.gateway import (
     RemoteGateway,
     RemoteGatewayError,
     _RateLimiter,
+    _GatewayHandler,
 )
 from core.monitoring.api_server import ControlApiServer
 from core.runtime.lifecycle import EngineLifecycle
@@ -721,3 +724,60 @@ def test_rate_limiter_expires_client_events(monkeypatch):
     assert not limiter.allow("203.0.113.7")
     now[0] = 1011.0
     assert limiter.allow("203.0.113.7")
+
+
+class TestForwardRedirectSafety(unittest.TestCase):
+
+    def test_local_token_is_not_forwarded_to_redirect_target(self):
+        class TargetHandler(BaseHTTPRequestHandler):
+            received_authorization = []
+
+            def do_GET(self):
+                type(self).received_authorization.append(
+                    self.headers.get("Authorization")
+                )
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"ok": true}')
+
+            def log_message(self, *args):
+                pass
+
+        class RedirectHandler(BaseHTTPRequestHandler):
+            target_port = 0
+
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header(
+                    "Location",
+                    "http://127.0.0.1:%d/capture" % self.target_port,
+                )
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        target = ThreadingHTTPServer(("127.0.0.1", 0), TargetHandler)
+        RedirectHandler.target_port = target.server_address[1]
+        source = ThreadingHTTPServer(("127.0.0.1", 0), RedirectHandler)
+        target_thread = threading.Thread(target=target.serve_forever, daemon=True)
+        source_thread = threading.Thread(target=source.serve_forever, daemon=True)
+        target_thread.start()
+        source_thread.start()
+        handler = object.__new__(_GatewayHandler)
+        handler.config = SimpleNamespace(
+            local_host="127.0.0.1",
+            local_port=source.server_address[1],
+            local_timeout=2,
+            local_token="local-control-api-secret",
+        )
+        try:
+            status, payload = handler._fetch("GET", "/health")
+            self.assertEqual(status, 502)
+            self.assertEqual(payload["detail"], "Control API redirect refused")
+            self.assertEqual(TargetHandler.received_authorization, [])
+        finally:
+            source.shutdown()
+            target.shutdown()
+            source.server_close()
+            target.server_close()
