@@ -825,6 +825,36 @@ class TestAuditUntrustedMetadata(GatewayTestCase):
         self.assertNotIn("user-agent-secret-8d11", blob)
 
 
+class TestAuditUpstreamErrorRedaction(unittest.TestCase):
+    def test_upstream_error_details_are_not_copied_to_audit(self):
+        from unittest.mock import patch
+
+        secret = "API_KEY=upstream-secret-91af"
+        with tempfile.NamedTemporaryFile(delete=False) as fh:
+            audit_path = fh.name
+        try:
+            handler = object.__new__(_GatewayHandler)
+            handler.audit = AuditLog(audit_path)
+            handler._fetch = lambda method, path: (
+                502, {"error": "bad_gateway", "detail": secret}
+            )
+            with patch("core.remote.gateway._json_resp") as response:
+                handler._remote_read(
+                    "request-id", "VIEW", "127.0.0.1", "GET", "/metrics"
+                )
+                self.assertEqual(response.call_args.args[1], 502)
+                self.assertEqual(response.call_args.args[2]["detail"], secret)
+            with open(audit_path, encoding="utf-8") as fh:
+                records = [json.loads(line) for line in fh if line.strip()]
+            self.assertEqual(len(records), 1)
+            self.assertEqual(
+                records[0]["failure"], "upstream API returned an error"
+            )
+            self.assertNotIn(secret, json.dumps(records))
+        finally:
+            os.unlink(audit_path)
+
+
 class TestCommandRequiredRoleInputValidation(unittest.TestCase):
 
     def test_non_string_commands_are_rejected_cleanly(self):
