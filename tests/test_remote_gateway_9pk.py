@@ -797,3 +797,29 @@ class TestAuditQueryRedaction(GatewayTestCase):
         self.assertTrue(denied)
         self.assertEqual(denied[-1]["path"], "/health")
         self.assertNotIn(secret, json.dumps(lines))
+
+
+class TestAuditUntrustedMetadata(GatewayTestCase):
+    def test_request_id_and_user_agent_are_not_logged_verbatim(self):
+        request_id = "caller-supplied-secret-id-4c92"
+        user_agent = "Bearer user-agent-secret-8d11"
+        status, _, echoed_id = _req(
+            self.port, "GET", "/health", "",
+            headers={
+                "X-Request-ID": request_id,
+                "User-Agent": user_agent,
+            },
+        )
+        self.assertEqual(status, 401)
+        self.assertEqual(echoed_id, request_id)
+        time.sleep(0.05)
+        with open(self.audit_path, encoding="utf-8") as fh:
+            lines = [json.loads(line) for line in fh if line.strip()]
+        denied = [line for line in lines if line.get("kind") == "auth"]
+        self.assertTrue(denied)
+        self.assertNotEqual(denied[-1]["correlation_id"], request_id)
+        self.assertEqual(denied[-1]["device"], "")
+        blob = json.dumps(lines)
+        self.assertNotIn(request_id, blob)
+        self.assertNotIn(user_agent, blob)
+        self.assertNotIn("user-agent-secret-8d11", blob)
