@@ -530,7 +530,7 @@ class _GatewayHandler(BaseHTTPRequestHandler):
             correlation_id=conn_id, role=role, remote=remote,
             kind="read", method=method, path=path,
             result="denied" if status >= 400 else "ok",
-            failure=body.get("detail", "") if status >= 400 else "",
+            failure="upstream API returned an error" if status >= 400 else "",
         )
         _json_resp(self, status, body, headers={"X-Request-ID": conn_id})
 
