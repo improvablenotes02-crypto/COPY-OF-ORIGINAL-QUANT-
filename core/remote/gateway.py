@@ -47,6 +47,7 @@ threading, time, pathlib.
 ====================================================
 """
 
+import hashlib
 import hmac
 import json
 import logging
@@ -258,6 +259,15 @@ class _GatewayHandler(BaseHTTPRequestHandler):
 
     def _audit(self, **kwargs):
         if self.audit is not None:
+            # Request IDs and User-Agent are caller-controlled. Keep a
+            # stable, non-reversible correlation value in the audit trail
+            # and omit the untrusted device label entirely.
+            correlation_id = str(kwargs.get("correlation_id") or "")
+            if correlation_id:
+                kwargs["correlation_id"] = hashlib.sha256(
+                    correlation_id.encode("utf-8")
+                ).hexdigest()
+            kwargs["device"] = ""
             self.audit.write(Mutation(**kwargs))
 
     # ---------------- authentication ----------------
