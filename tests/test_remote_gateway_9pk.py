@@ -837,3 +837,62 @@ class TestCommandRequiredRoleInputValidation(unittest.TestCase):
         self.assertEqual(
             roles.command_required_role("emergency_stop"), roles.EMERGENCY
         )
+
+class TestForwardResponseSizeLimit(unittest.TestCase):
+
+    def test_oversized_success_response_is_rejected(self):
+        import io
+        from unittest.mock import patch
+
+        class Response(io.BytesIO):
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.close()
+
+        handler = object.__new__(_GatewayHandler)
+        handler.config = SimpleNamespace(
+            local_host="127.0.0.1", local_port=8787,
+            local_timeout=1, local_token="local-secret",
+            max_response_bytes=8,
+        )
+        response = Response(b'{"payload":"too large"}')
+        opener = SimpleNamespace(open=lambda *args, **kwargs: response)
+        with patch("core.remote.gateway._urlrequest.build_opener",
+                   return_value=opener):
+            status, payload = handler._fetch("GET", "/health")
+        self.assertEqual(status, 502)
+        self.assertEqual(
+            payload["detail"], "Control API response exceeds size limit"
+        )
+
+    def test_response_at_limit_is_accepted(self):
+        import io
+        from unittest.mock import patch
+
+        class Response(io.BytesIO):
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.close()
+
+        handler = object.__new__(_GatewayHandler)
+        handler.config = SimpleNamespace(
+            local_host="127.0.0.1", local_port=8787,
+            local_timeout=1, local_token="local-secret",
+            max_response_bytes=8,
+        )
+        response = Response(b'{"ok":1}')
+        opener = SimpleNamespace(open=lambda *args, **kwargs: response)
+        with patch("core.remote.gateway._urlrequest.build_opener",
+                   return_value=opener):
+            status, payload = handler._fetch("GET", "/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload, {"ok": 1})
+
