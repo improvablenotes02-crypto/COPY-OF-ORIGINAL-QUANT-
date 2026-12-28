@@ -799,6 +799,28 @@ class TestAuditQueryRedaction(GatewayTestCase):
         self.assertNotIn(secret, json.dumps(lines))
 
 
+class TestAuditUntrustedCommand(GatewayTestCase):
+    def test_unrecognized_command_text_is_not_written_to_audit(self):
+        secret = "Bearer command-secret-2f91"
+        status, body, _ = _req(
+            self.port, "POST", "/control", CONTROL_TOKEN,
+            {"command": secret},
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(body["error"], "forbidden")
+        time.sleep(0.05)
+        with open(self.audit_path, encoding="utf-8") as fh:
+            records = [json.loads(line) for line in fh if line.strip()]
+        denied = [
+            item for item in records
+            if item.get("kind") == "authz" and item.get("result") == "denied"
+        ]
+        self.assertTrue(denied)
+        self.assertEqual(denied[-1]["command"], "<unrecognized>")
+        self.assertNotIn(secret, json.dumps(records))
+        self.assertNotIn("command-secret-2f91", json.dumps(records))
+
+
 class TestAuditUntrustedMetadata(GatewayTestCase):
     def test_request_id_and_user_agent_are_not_logged_verbatim(self):
         request_id = "caller-supplied-secret-id-4c92"
