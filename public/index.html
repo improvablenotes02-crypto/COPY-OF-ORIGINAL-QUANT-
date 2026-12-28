@@ -313,7 +313,7 @@
       var settled=await Promise.all(endpoints.map(async function(name){
         try{
           var requestStarted=window.performance&&typeof window.performance.now==="function"?window.performance.now():Date.now();
-          var response=await fetch(base+"/"+name,{method:"GET",headers:{"Authorization":"Bearer "+token,"Accept":"application/json"},cache:"no-store",credentials:"omit",signal:controller.signal});
+          var response=await fetch(base+"/"+name,{method:"GET",headers:{"Authorization":"Bearer "+token,"Accept":"application/json"},cache:"no-store",credentials:"omit",redirect:"error",signal:controller.signal});
           if(!response.ok)throw new Error("HTTP "+response.status);
           var data=await response.json();
           var contractError=validateSnapshot(name,data);
