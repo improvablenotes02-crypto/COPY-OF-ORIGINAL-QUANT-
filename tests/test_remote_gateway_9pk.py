@@ -781,3 +781,19 @@ class TestForwardRedirectSafety(unittest.TestCase):
             target.shutdown()
             source.server_close()
             target.server_close()
+
+
+class TestAuditQueryRedaction(GatewayTestCase):
+    def test_unauthenticated_query_parameters_are_not_written_to_audit(self):
+        secret = "query-token-do-not-log-7f31"
+        status, _, _ = _req(
+            self.port, "GET", "/health?token=" + secret, ""
+        )
+        self.assertEqual(status, 401)
+        time.sleep(0.05)
+        with open(self.audit_path, encoding="utf-8") as fh:
+            lines = [json.loads(line) for line in fh if line.strip()]
+        denied = [line for line in lines if line.get("kind") == "auth"]
+        self.assertTrue(denied)
+        self.assertEqual(denied[-1]["path"], "/health")
+        self.assertNotIn(secret, json.dumps(lines))

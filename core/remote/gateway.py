@@ -271,6 +271,9 @@ class _GatewayHandler(BaseHTTPRequestHandler):
 
     def _dispatch(self, method):
         conn_id = self._correlation_id()
+        # Audit and authorization use the normalized route only. Query
+        # parameters are caller-controlled and may contain credentials.
+        path = self.path.split("?", 1)[0].rstrip("/") or "/"
         role = self._authenticate()
         remote = self._remote()
 
@@ -282,7 +285,7 @@ class _GatewayHandler(BaseHTTPRequestHandler):
                 remote=remote,
                 kind="auth",
                 method=method,
-                path=self.path,
+                path=path,
                 result="denied",
                 failure="authentication failed (bad or missing token)",
             )
@@ -294,8 +297,6 @@ class _GatewayHandler(BaseHTTPRequestHandler):
             )
             return
 
-        path = self.path.split("?", 1)[0].rstrip("/") or "/"
-
         # Rate limit the boundary (auth attempts already handled;
         # this bounds control + polling per remote client).
         if self.limiter is not None and not self.limiter.allow(remote):
@@ -303,7 +304,7 @@ class _GatewayHandler(BaseHTTPRequestHandler):
                 correlation_id=conn_id, role=role,
                 device=self.headers.get("User-Agent", "")[:120],
                 remote=remote, kind="throttle",
-                method=method, path=self.path,
+                method=method, path=path,
                 result="denied", failure="rate limit exceeded",
             )
             _json_resp(
