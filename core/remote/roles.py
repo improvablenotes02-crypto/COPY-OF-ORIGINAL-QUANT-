@@ -128,6 +128,8 @@ def required_role(method, path):
 def command_required_role(command):
     """Minimum role for a lifecycle command string, or None if the
     command is not permitted remotely at all."""
+    if not isinstance(command, str):
+        return None
     return CONTROL_COMMAND_ROLE.get(command)
 
 
