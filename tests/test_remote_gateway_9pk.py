@@ -823,3 +823,17 @@ class TestAuditUntrustedMetadata(GatewayTestCase):
         self.assertNotIn(request_id, blob)
         self.assertNotIn(user_agent, blob)
         self.assertNotIn("user-agent-secret-8d11", blob)
+
+
+class TestCommandRequiredRoleInputValidation(unittest.TestCase):
+
+    def test_non_string_commands_are_rejected_cleanly(self):
+        for command in (None, [], {}, 7):
+            with self.subTest(command=command):
+                self.assertIsNone(roles.command_required_role(command))
+
+    def test_valid_commands_keep_their_minimum_roles(self):
+        self.assertEqual(roles.command_required_role("start"), roles.CONTROL)
+        self.assertEqual(
+            roles.command_required_role("emergency_stop"), roles.EMERGENCY
+        )
